@@ -473,6 +473,7 @@ export default function AppManagementForm({ initialSettings, token }: Props) {
             </div>
           </div>
         </div>
+        </div>
       </div>
     </div>
   );
