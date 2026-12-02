@@ -8,6 +8,7 @@ import { revalidatePath, unstable_cache } from "next/cache"
 import { CATEGORY_MAP } from "@/lib/propFilterModel"
 import { requestR2Object } from "../lib/r2"
 import { revalidateZenslabCache } from "../lib/revalidateZenslab"
+import { revalidateTerraCache } from "../lib/revalidateTerra"
 import { ADMIN_CACHE_TAGS, ADMIN_CACHE_TTL, invalidateAdminTags } from "../lib/admin-cache"
 import { clearPosCache } from "./pos"
 
@@ -43,6 +44,11 @@ function revalidateAllProductAndPropsPaths(extraPath?: string) {
 function isZenslabCategory(categoryId?: string | null): boolean {
   if (!categoryId) return true
   return categoryId === 'SLABS' || categoryId === 'rough_wood'
+}
+
+function isTerraCategory(categoryId?: string | null): boolean {
+  if (!categoryId) return true
+  return categoryId === 'prop'
 }
 
 // --- Helper เช็คสิทธิ์การดูต้นทุน (Cost Visibility) ---
@@ -1186,6 +1192,9 @@ export async function createInitialProduct(productData: any) {
   if (isZenslabCategory(cleanProductData.category_id)) {
     await revalidateZenslabCache({ scope: 'products', productIds: [data.id] })
   }
+  if (isTerraCategory(cleanProductData.category_id)) {
+    await revalidateTerraCache({ scope: 'products', productIds: [data.id], reason: 'create-product' })
+  }
   return { id: data.id }
 }
 
@@ -1234,6 +1243,9 @@ export async function updateProduct(id: string | number, updateData: any) {
   revalidatePath(`/inventory/${id}`)
   if (isZenslabCategory(cleanUpdateData.category_id)) {
     await revalidateZenslabCache({ scope: 'products', productIds: [id] })
+  }
+  if (isTerraCategory(cleanUpdateData.category_id)) {
+    await revalidateTerraCache({ scope: 'products', productIds: [id], reason: 'update-product' })
   }
   return { success: true }
 }
@@ -1353,8 +1365,12 @@ export async function bulkCreateProducts(productsArray: any[]) {
   revalidateAllProductAndPropsPaths()
   invalidateAdminTags(ADMIN_CACHE_TAGS.INVENTORY_META, ADMIN_CACHE_TAGS.FILTERS)
   const hasZenslabItems = cleanProductsArray.some((p: any) => isZenslabCategory(p?.category_id))
+  const hasTerraItems = cleanProductsArray.some((p: any) => isTerraCategory(p?.category_id))
   if (hasZenslabItems && totalSaved > 0) {
     await revalidateZenslabCache({ scope: 'products' })
+  }
+  if (hasTerraItems && totalSaved > 0) {
+    await revalidateTerraCache({ scope: 'products', reason: 'bulk-create-products' })
   }
   return { success: true, count: totalSaved }
 }
@@ -1613,7 +1629,10 @@ export async function deleteProductsBulk(ids: (string | number)[]) {
 
   revalidateAllProductAndPropsPaths()
   invalidateAdminTags(ADMIN_CACHE_TAGS.INVENTORY_META, ADMIN_CACHE_TAGS.FILTERS)
-  await revalidateZenslabCache({ scope: 'products', productIds: numericIds })
+  await Promise.allSettled([
+    revalidateZenslabCache({ scope: 'products', productIds: numericIds }),
+    revalidateTerraCache({ scope: 'products', productIds: numericIds, reason: 'bulk-delete-products' }),
+  ])
   return { success: true }
 }
 

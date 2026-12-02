@@ -68,6 +68,13 @@ interface SlabsCache {
 let slabsCache: SlabsCache | null = null;
 const SLABS_CACHE_TTL = 10 * 60 * 1000; // แคชแผ่นไม้สแลปไว้ 10 นาที
 
+const CLOSED_PRODUCT_STATUSES = new Set(['paused', 'inactive', 'draft', 'archived']);
+
+function isProductSellable(p: any): boolean {
+  const st = String(p?.status || '').toLowerCase().trim();
+  return !CLOSED_PRODUCT_STATUSES.has(st);
+}
+
 export async function clearPosCache() {
   posCache = null;
   furnitureCache = null;
@@ -116,7 +123,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
       supabase
         .from('products')
         .select(`
-          id, name, sku, price, image_url, barcode, specs,
+          id, name, sku, price, status, image_url, barcode, specs,
           collection_groups ( product_sup, tag, image_url, cover_image_url ),
           stock ( branch_id, qty ),
           discount_rules (
@@ -140,7 +147,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
   const uniqueCategories = Array.from(new Set(collections?.map(c => (c.product_sup || '').trim()).filter(Boolean))).sort()
 
   const formattedProducts = allProducts
-    .filter(p => !p.collection_groups || !p.collection_groups.tag || p.collection_groups.tag.toLowerCase().includes('prop'))
+    .filter(p => isProductSellable(p) && (!p.collection_groups || !p.collection_groups.tag || p.collection_groups.tag.toLowerCase().includes('prop')))
     .map(p => {
       const originalPrice = Number(p.price) || 0
       let finalPrice = originalPrice
@@ -655,7 +662,7 @@ export async function getFurnitureProducts(
   if (forceRefresh || !furnitureCache || (now - furnitureCache.timestamp >= FURNITURE_CACHE_TTL)) {
     // ดึง 2 ช่วง (0..999 และ 1000..1999) แบบคู่ขนานโดยไม่ต้องเสียรอบยิง COUNT ก่อน
     const selectCols = `
-      id, name, sku, price, image_url, barcode, specs, category_id, length_cm, width_cm, thickness_cm,
+      id, name, sku, price, status, image_url, barcode, specs, category_id, length_cm, width_cm, thickness_cm,
       collection_groups ( product_sup, tag, image_url, cover_image_url ),
       stock ( branch_id, qty )
     `;
@@ -677,7 +684,7 @@ export async function getFurnitureProducts(
     const subcatSet = new Set<string>();
     const brandSet = new Set<string>();
 
-    const formattedFurniture = furnitureData.map((p) => {
+    const formattedFurniture = furnitureData.filter(isProductSellable).map((p) => {
       const rawCol = Array.isArray(p.collection_groups) ? p.collection_groups[0] : p.collection_groups;
       const isSlab = p.category_id === 'SLABS' || (p.sku && (p.sku.startsWith('ZLB-') || p.sku.startsWith('WOODSLABS') || p.sku.startsWith('LEG-')));
       const rawSpecs = (p.specs && typeof p.specs === 'object') ? p.specs : {};
@@ -837,7 +844,7 @@ export async function getSlabsProducts(
   if (forceRefresh || !slabsCache || (now - slabsCache.timestamp >= SLABS_CACHE_TTL)) {
     const slabOrFilter = "category_id.eq.SLABS,sku.ilike.ZLB%,sku.ilike.WOODSLABS%,sku.ilike.LEG-%";
     const selectCols = `
-      id, name, sku, price, image_url, barcode, specs, category_id, length_cm, width_cm, thickness_cm,
+      id, name, sku, price, status, image_url, barcode, specs, category_id, length_cm, width_cm, thickness_cm,
       collection_groups ( product_sup, tag, image_url, cover_image_url ),
       stock ( branch_id, qty )
     `;
@@ -861,7 +868,7 @@ export async function getSlabsProducts(
     const seenIds = new Set<number>();
     const slabsData: any[] = [];
     for (const row of rawRows) {
-      if (!seenIds.has(row.id)) {
+      if (!seenIds.has(row.id) && isProductSellable(row)) {
         seenIds.add(row.id);
         slabsData.push(row);
       }
