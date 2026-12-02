@@ -2725,6 +2725,8 @@ export default function DiscountHubClient({
   const [editingPosDiscount, setEditingPosDiscount] = useState<any | null>(null);
   const [posCreateDiscountType, setPosCreateDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [posEditDiscountType, setPosEditDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
+  const [posCreateAllowOntop, setPosCreateAllowOntop] = useState<boolean>(true);
+  const [posEditAllowOntop, setPosEditAllowOntop] = useState<boolean>(true);
   const [posSelectedProductIds, setPosSelectedProductIds] = useState<string[]>([]);
   const [posCreateBranchId, setPosCreateBranchId] = useState<string>("");
   const [removingRuleId, setRemovingRuleId] = useState<number | null>(null);
@@ -4558,6 +4560,7 @@ export default function DiscountHubClient({
                 type="button"
                 onClick={() => {
                   setPosCreateDiscountType("PERCENT");
+                  setPosCreateAllowOntop(true);
                   setFormInlineError(null);
                   setIsPosCreateOpen(true);
                 }}
@@ -4782,12 +4785,21 @@ export default function DiscountHubClient({
                     return (
                       <tr key={item.id} className="hover:bg-slate-50 transition">
                         <td className="px-6 py-4">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <p className="font-bold text-sm text-slate-900">{item.name}</p>
                             <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200">
                               <Building2 className="w-3 h-3 text-slate-400" />
                               {branchName}
                             </span>
+                            {item.allow_ontop === false ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200">
+                                ห้าม On-top (Net)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                On-top ได้
+                              </span>
+                            )}
                           </div>
                           {item.code && (
                             <p className="text-xs text-slate-600 font-mono font-semibold mt-0.5">
@@ -4885,6 +4897,7 @@ export default function DiscountHubClient({
                               onClick={() => {
                                 setEditingPosDiscount(item);
                                 setPosEditDiscountType(item.discount_type === "FIXED" ? "FIXED" : "PERCENT");
+                                setPosEditAllowOntop(item.allow_ontop !== false);
                                 setFormInlineError(null);
                                 setIsPosEditOpen(true);
                               }}
@@ -5364,6 +5377,29 @@ export default function DiscountHubClient({
                     </div>
                   )}
 
+                  {/* กำหนดสิทธิ์ลดซ้อน (On-top) */}
+                  <div className={`p-3 rounded-xl border transition ${posCreateAllowOntop ? "bg-emerald-50/50 border-emerald-200" : "bg-rose-50/60 border-rose-200"}`}>
+                    <input type="hidden" name="allow_ontop" value={posCreateAllowOntop ? "true" : "false"} />
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={posCreateAllowOntop}
+                        onChange={(e) => setPosCreateAllowOntop(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                      />
+                      <div className="space-y-0.5">
+                        <span className="block text-xs font-bold text-slate-900">
+                          อนุญาตให้ลด On-top ท้ายบิลเพิ่มได้
+                        </span>
+                        <span className="block text-[10px] leading-relaxed text-slate-600">
+                          {posCreateAllowOntop
+                            ? "เปิดอยู่: สินค้าที่ผูกส่วนลดนี้ สามารถใช้คูปอง หรือส่วนลดพิเศษท้ายบิลลดซ้อนเพิ่มได้"
+                            : "ปิดอยู่ (Net Price): ล็อกราคาหลังหักส่วนลดนี้ ไม่นำยอดไปลดเพิ่มด้วยคูปองหรือส่วนลดพิเศษท้ายบิล"}
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+
                   {/* สรุปสถานะการเลือกสินค้า */}
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
                     <div className="flex items-center justify-between">
@@ -5616,6 +5652,29 @@ export default function DiscountHubClient({
                     </select>
                   </div>
                 )}
+
+                {/* กำหนดสิทธิ์ลดซ้อน (On-top) */}
+                <div className={`p-3 rounded-xl border transition ${posEditAllowOntop ? "bg-emerald-50/50 border-emerald-200" : "bg-rose-50/60 border-rose-200"}`}>
+                  <input type="hidden" name="allow_ontop" value={posEditAllowOntop ? "true" : "false"} />
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={posEditAllowOntop}
+                      onChange={(e) => setPosEditAllowOntop(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                    />
+                    <div className="space-y-0.5">
+                      <span className="block text-xs font-bold text-slate-900">
+                        อนุญาตให้ลด On-top ท้ายบิลเพิ่มได้
+                      </span>
+                      <span className="block text-[10px] leading-relaxed text-slate-600">
+                        {posEditAllowOntop
+                          ? "เปิดอยู่: สินค้าที่ผูกส่วนลดนี้ สามารถใช้คูปอง หรือส่วนลดพิเศษท้ายบิลลดซ้อนเพิ่มได้"
+                          : "ปิดอยู่ (Net Price): ล็อกราคาหลังหักส่วนลดนี้ ไม่นำยอดไปลดเพิ่มด้วยคูปองหรือส่วนลดพิเศษท้ายบิล"}
+                      </span>
+                    </div>
+                  </label>
+                </div>
 
                 {/* Linked products review & remove */}
                 {(() => {

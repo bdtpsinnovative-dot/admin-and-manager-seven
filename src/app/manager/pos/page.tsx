@@ -41,6 +41,7 @@ interface Product {
   product_sup: string | null; stocks: { branch_id: number, qty: number }[];
   discount_id?: number | null;
   discount_name?: string | null;
+  allow_ontop?: boolean;
   specs?: any;
   category_id?: string;
   isExternal?: boolean;
@@ -1426,11 +1427,15 @@ export default function ManagerPOSPage() {
   const promotionDiscountAmount = totalOriginalPrice - totalFinalPriceBeforeSpecial
 
   // 🏷️ ฐานคำนวณคูปองแบบลด 2 ชั้น (On-top 2-Tier Compound Discount):
-  // ชั้นที่ 1: หักส่วนลดสินค้าหน้าร้าน (รายชิ้น) และส่วนลดเซ็ตออกก่อน
-  // ชั้นที่ 2: นำยอดคงเหลือหลังหักชั้นที่ 1 มาใช้เป็นฐานคำนวณส่วนลดคูปอง (เช่น ลด 45% เหลือ 5,000 บาท แล้วนำคูปองมาลดอีก 15% จาก 5,000 บาท)
+  // แยกสินค้าที่ "ห้าม On-top (allow_ontop === false)" ออกเป็นยอด Net Price ที่ไม่ถูกนำไปลดเพิ่ม
+  const nonOntopSubtotal = useMemo(() => {
+    return cart.reduce((sum, item) => (item.allow_ontop === false ? sum + item.price * item.quantity : sum), 0)
+  }, [cart])
+
   const eligibleForCouponSubtotal = useMemo(() => {
-    return Math.max(0, totalFinalPriceBeforeSpecial - totalSetDiscountAmount)
-  }, [totalFinalPriceBeforeSpecial, totalSetDiscountAmount])
+    const ontopItemsTotal = cart.reduce((sum, item) => (item.allow_ontop !== false ? sum + item.price * item.quantity : sum), 0)
+    return Math.max(0, ontopItemsTotal - totalSetDiscountAmount)
+  }, [cart, totalSetDiscountAmount])
 
   // 🎟️ ฟังก์ชันตรวจสอบและใช้โค้ดคูปอง (รองรับทั้งการพิมพ์และสแกนผ่านกล้อง)
   const handleApplyCoupon = async (codeOverride?: string) => {
@@ -1448,10 +1453,10 @@ export default function ManagerPOSPage() {
       return
     }
 
-    const currentSubtotal = Math.max(0, totalFinalPriceBeforeSpecial - totalSetDiscountAmount)
+    const currentSubtotal = eligibleForCouponSubtotal
     if (currentSubtotal <= 0) {
-      setCouponErrorMsg("ยังไม่มียอดสินค้าในบิล กรุณาเลือกสินค้าก่อนใช้คูปอง")
-      toast.warning("ยังไม่มียอดสินค้าในบิล")
+      setCouponErrorMsg(nonOntopSubtotal > 0 ? "สินค้าในบิลเป็นราคาเน็ต (ห้ามลด On-top เพิ่ม)" : "ยังไม่มียอดสินค้าในบิล กรุณาเลือกสินค้าก่อนใช้คูปอง")
+      toast.warning(nonOntopSubtotal > 0 ? "สินค้าในบิลเป็นราคาเน็ต (ห้ามลด On-top เพิ่ม)" : "ยังไม่มียอดสินค้าในบิล")
       return
     }
 
@@ -1486,15 +1491,14 @@ export default function ManagerPOSPage() {
     if (appliedCoupon) {
       const isTopUp = Boolean(appliedCoupon.isTopUp || (appliedCoupon.attribution as any)?.isTopUp)
       
-      // ถ้าไม่ใช่ Top-up และไม่มีสินค้าที่ร่วมรายการแล้ว ให้ยกเลิกคูปอง
-      if (!isTopUp && eligibleForCouponSubtotal <= 0) {
+      // ยกเลิกคูปองอัตโนมัติหากไม่มียอดสินค้าที่ร่วมลด On-top ได้เหลืออยู่
+      if (eligibleForCouponSubtotal <= 0) {
         setAppliedCoupon(null)
-        toast.warning("ยกเลิกคูปองอัตโนมัติ เนื่องจากสินค้าในบิลมีส่วนลดรายชิ้นทั้งหมดแล้ว")
+        toast.warning("ยกเลิกคูปองอัตโนมัติ เนื่องจากสินค้าในบิลไม่สามารถลด On-top เพิ่มได้")
         return
       }
 
-      const currentSubtotal = Math.max(0, totalFinalPriceBeforeSpecial - totalSetDiscountAmount)
-      const calcBase = isTopUp ? currentSubtotal : eligibleForCouponSubtotal
+      const calcBase = eligibleForCouponSubtotal
 
       if (calcBase <= 0) {
         setAppliedCoupon(null)
@@ -1579,8 +1583,8 @@ export default function ManagerPOSPage() {
 
   const couponDiscountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0
 
-  // หักโปรโมชั่นเซ็ต และคูปอง ก่อนคำนวณส่วนลดพิเศษท้ายบิล
-  const priceAfterPromos = Math.max(0, totalFinalPriceBeforeSpecial - totalSetDiscountAmount - couponDiscountAmount)
+  // หักโปรโมชั่นเซ็ต, สินค้าที่ห้าม On-top และคูปอง ก่อนคำนวณส่วนลดพิเศษท้ายบิล
+  const priceAfterPromos = Math.max(0, eligibleForCouponSubtotal - couponDiscountAmount)
 
   // 🏷️ คำนวณเพดานส่วนลดพิเศษท้ายบิลตามขั้นบันไดยอดซื้อ (Special Discount Tiers)
   const maxAllowedSpecialPercent = useMemo(() => {
@@ -1656,7 +1660,7 @@ export default function ManagerPOSPage() {
   const discountPercentAmount = afterBaht * (discountPercent / 100)
   const totalSpecialDiscountAmount = discountBaht + discountPercentAmount
 
-  const totalFinalPrice = Math.max(0, Math.round(afterBaht - discountPercentAmount))
+  const totalFinalPrice = Math.max(0, Math.round(nonOntopSubtotal + (afterBaht - discountPercentAmount)))
   const totalDiscountAmount = promotionDiscountAmount + totalSetDiscountAmount + couponDiscountAmount + totalSpecialDiscountAmount
   const isOrderOver20k = totalFinalPrice >= 20000
   const isShippingWaived = isOrderOver20k && waiveShippingFee
@@ -2970,8 +2974,12 @@ export default function ManagerPOSPage() {
                           return null
                         })()}
                         {(Boolean(item.discount_id) || Boolean(item.discount_label) || item.price < item.original_price) && (
-                          <span className="text-[8px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md font-bold border border-slate-200">
-                            {item.discount_label || 'ลดรายชิ้น'} (ไม่ร่วมโค้ดลด)
+                          <span className={`text-[8px] px-1.5 py-0.5 rounded-md font-bold border ${
+                            item.allow_ontop === false
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}>
+                            {item.discount_label || 'ลดรายชิ้น'} {item.allow_ontop === false ? '• ห้าม On-top (Net)' : '(ลด On-top ได้)'}
                           </span>
                         )}
                       </div>
@@ -4068,14 +4076,18 @@ export default function ManagerPOSPage() {
                 )}
 
                 {/* อธิบายการคิดส่วนลดแบบ 2 ชั้น (On-top) เมื่อสินค้ามีส่วนลดรายชิ้นอยู่แล้ว */}
-                {cart.length > 0 && promotionDiscountAmount > 0 && (
+                {cart.length > 0 && (promotionDiscountAmount > 0 || nonOntopSubtotal > 0) && (
                   <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 space-y-0.5">
                     <div className="flex items-center gap-1.5 font-semibold text-slate-900 text-[11px]">
                       <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                       <span>คำนวณส่วนลดแบบ 2 ชั้น (On-top Compound Discount)</span>
                     </div>
                     <p className="text-[10px] text-slate-500 leading-relaxed pl-5">
-                      ราคาเต็ม ฿{totalOriginalPrice.toLocaleString()} หักส่วนลดชั้นแรกแล้ว -฿{promotionDiscountAmount.toLocaleString()} เหลือยอดสุทธิ <strong>฿{eligibleForCouponSubtotal.toLocaleString()}</strong> ➔ คูปองจะนำมาคำนวณลดชั้นที่ 2 จากยอดคงเหลือ <strong>฿{eligibleForCouponSubtotal.toLocaleString()}</strong>
+                      ราคาเต็ม ฿{totalOriginalPrice.toLocaleString()} หักส่วนลดชั้นแรกแล้ว -฿{promotionDiscountAmount.toLocaleString()}
+                      {nonOntopSubtotal > 0 && (
+                        <> (เป็นสินค้าห้าม On-top/Net <strong className="text-rose-700">฿{nonOntopSubtotal.toLocaleString()}</strong>)</>
+                      )}
+                      {" "}➔ ฐานคำนวณลดชั้นที่ 2 คงเหลือ <strong>฿{eligibleForCouponSubtotal.toLocaleString()}</strong>
                     </p>
                   </div>
                 )}
@@ -4159,7 +4171,7 @@ export default function ManagerPOSPage() {
                           cart.length === 0
                             ? "กรุณาเลือกสินค้าก่อน..."
                             : eligibleForCouponSubtotal <= 0
-                              ? "ไม่สามารถใช้คูปองได้ (สินค้ามีส่วนลดครบแล้ว)"
+                              ? "ไม่สามารถใช้คูปองได้ (สินค้าในบิลเป็นราคาเน็ต ห้ามลดเพิ่ม)"
                               : "กรอกโค้ด (กด Enter) หรือกดกล้องสแกน..."
                         }
                         value={couponInput}
@@ -4427,11 +4439,19 @@ export default function ManagerPOSPage() {
                     <span>- {totalSetDiscountAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
                   </div>
                 )}
-                {(promotionDiscountAmount > 0 || totalSetDiscountAmount > 0) && (
-                  <div className="flex justify-between text-slate-700 font-semibold pt-1 border-t border-dotted border-slate-200">
-                    <span>ยอดคงเหลือหลังลดชั้นที่ 1 (ฐานคิดคูปอง On-top)</span>
-                    <span>{eligibleForCouponSubtotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
-                  </div>
+                {(promotionDiscountAmount > 0 || totalSetDiscountAmount > 0 || nonOntopSubtotal > 0) && (
+                  <>
+                    {nonOntopSubtotal > 0 && (
+                      <div className="flex justify-between text-rose-700 font-medium">
+                        <span>ยอดสินค้าห้าม On-top (ราคา Net)</span>
+                        <span>{nonOntopSubtotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-slate-700 font-semibold pt-1 border-t border-dotted border-slate-200">
+                      <span>ฐานคิดคูปอง & ส่วนลดท้ายบิล (On-top)</span>
+                      <span>{eligibleForCouponSubtotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
+                    </div>
+                  </>
                 )}
                 {appliedCoupon && (
                   couponDiscountAmount > 0 ? (

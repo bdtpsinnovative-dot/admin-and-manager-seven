@@ -4,9 +4,20 @@ import { createClient } from "../lib/supabase/server"; // ✅ ใช้ตัว
 import { revalidatePath } from "next/cache";
 import { revalidateZenslabCache } from "../lib/revalidateZenslab";
 import { revalidateTerraCache } from "../lib/revalidateTerra";
+import { clearPosCache } from "./pos";
 
 const TABLE_DISCOUNTS = 'discounts'
 const TABLE_RULES = 'discount_rules'
+
+async function revalidateDiscountCaches() {
+  revalidatePath('/discounts')
+  revalidatePath('/manager/pos')
+  await Promise.allSettled([
+    clearPosCache(),
+    revalidateZenslabCache({ scope: 'discounts' }),
+    revalidateTerraCache({ scope: 'discounts' }),
+  ])
+}
 
 // 1. สร้างส่วนลดใหม่ (รองรับหลายสินค้า, จำกัดส่วนลดสูงสุด, วันเริ่มต้น-สิ้นสุด)
 export async function createDiscount(formData: FormData) {
@@ -16,6 +27,8 @@ export async function createDiscount(formData: FormData) {
   const endDateRaw = formData.get('end_date') as string;
   const maxDiscountRaw = formData.get('max_discount') as string;
   const maxDiscount = maxDiscountRaw && !isNaN(parseFloat(maxDiscountRaw)) ? parseFloat(maxDiscountRaw) : null;
+  const allowOntopRaw = formData.get('allow_ontop');
+  const allowOntop = allowOntopRaw === 'false' || allowOntopRaw === '0' ? false : true;
 
   const discountData: Record<string, any> = {
     name: formData.get('name') as string,
@@ -24,7 +37,8 @@ export async function createDiscount(formData: FormData) {
     value: parseFloat(formData.get('value') as string),
     start_date: startDateRaw ? new Date(startDateRaw).toISOString() : null,
     end_date: endDateRaw ? new Date(endDateRaw).toISOString() : null,
-    active: true
+    active: true,
+    allow_ontop: allowOntop,
   };
 
   if (maxDiscount !== null) {
@@ -37,9 +51,17 @@ export async function createDiscount(formData: FormData) {
     .select()
     .single();
 
-  // หากฐานข้อมูลยังไม่ได้เพิ่มคอลัมน์ max_discount ให้ retry โดยไม่ส่ง max_discount
-  if (discErr && (discErr.message?.includes('max_discount') || discErr.code === '42703')) {
-    delete discountData.max_discount;
+  // หากฐานข้อมูลยังไม่ได้เพิ่มคอลัมน์ max_discount หรือ allow_ontop ให้ตรวจสอบและ fallback
+  if (discErr && (discErr.message?.includes('max_discount') || discErr.message?.includes('allow_ontop') || discErr.code === '42703')) {
+    if (discErr.message?.includes('allow_ontop') && !allowOntop) {
+      return { error: 'ยังไม่ได้เพิ่มคอลัมน์ allow_ontop ในฐานข้อมูล กรุณารันไฟล์ migration 20261202_add_allow_ontop_to_discounts.sql ใน Supabase SQL Editor ก่อนครับ' };
+    }
+    if (discErr.message?.includes('max_discount') || discErr.code === '42703') {
+      delete discountData.max_discount;
+    }
+    if (discErr.message?.includes('allow_ontop') || discErr.code === '42703') {
+      delete discountData.allow_ontop;
+    }
     const retry = await supabase
       .from(TABLE_DISCOUNTS)
       .insert([discountData])
@@ -78,11 +100,7 @@ export async function createDiscount(formData: FormData) {
     return { error: ruleErr.message }
   }
 
-  revalidatePath('/discounts')
-  await Promise.allSettled([
-    revalidateZenslabCache({ scope: 'discounts' }),
-    revalidateTerraCache({ scope: 'discounts' }),
-  ])
+  await revalidateDiscountCaches()
   return { success: true }
 }
 
@@ -95,11 +113,7 @@ export async function toggleDiscountStatus(id: number, currentStatus: boolean) {
     .eq('id', id)
 
   if (error) return { error: error.message }
-  revalidatePath('/discounts')
-  await Promise.allSettled([
-    revalidateZenslabCache({ scope: 'discounts' }),
-    revalidateTerraCache({ scope: 'discounts' }),
-  ])
+  await revalidateDiscountCaches()
 }
 
 // 3. ลบส่วนลด
@@ -108,11 +122,7 @@ export async function deleteDiscount(id: number) {
   await supabase.from(TABLE_RULES).delete().eq('discount_id', id)
   const { error } = await supabase.from(TABLE_DISCOUNTS).delete().eq('id', id)
   if (error) return { error: error.message }
-  revalidatePath('/discounts')
-  await Promise.allSettled([
-    revalidateZenslabCache({ scope: 'discounts' }),
-    revalidateTerraCache({ scope: 'discounts' }),
-  ])
+  await revalidateDiscountCaches()
 }
 
 // 4. แก้ไขส่วนลด
@@ -146,6 +156,13 @@ export async function updateDiscount(formData: FormData) {
     updateData.max_discount = maxDiscountRaw && !isNaN(parseFloat(maxDiscountRaw)) ? parseFloat(maxDiscountRaw) : null
   }
 
+  const hasAllowOntop = formData.has('allow_ontop')
+  const allowOntopRaw = formData.get('allow_ontop')
+  const allowOntop = allowOntopRaw === 'false' || allowOntopRaw === '0' ? false : true
+  if (hasAllowOntop) {
+    updateData.allow_ontop = allowOntop
+  }
+
   if (Object.keys(updateData).length === 0) {
     return { error: "ไม่มีข้อมูลที่ต้องแก้ไข" }
   }
@@ -155,13 +172,25 @@ export async function updateDiscount(formData: FormData) {
     .update(updateData)
     .eq('id', id)
 
-  if (error && (error.message?.includes('max_discount') || error.code === '42703')) {
-    delete updateData.max_discount;
-    const retry = await supabase
-      .from(TABLE_DISCOUNTS)
-      .update(updateData)
-      .eq('id', id);
-    error = retry.error;
+  if (error && (error.message?.includes('max_discount') || error.message?.includes('allow_ontop') || error.code === '42703')) {
+    if (error.message?.includes('allow_ontop') && !allowOntop) {
+      return { error: 'ยังไม่ได้เพิ่มคอลัมน์ allow_ontop ในฐานข้อมูล กรุณารันไฟล์ migration 20261202_add_allow_ontop_to_discounts.sql ใน Supabase SQL Editor ก่อนครับ' };
+    }
+    if (error.message?.includes('max_discount') || error.code === '42703') {
+      delete updateData.max_discount;
+    }
+    if (error.message?.includes('allow_ontop') || error.code === '42703') {
+      delete updateData.allow_ontop;
+    }
+    if (Object.keys(updateData).length > 0) {
+      const retry = await supabase
+        .from(TABLE_DISCOUNTS)
+        .update(updateData)
+        .eq('id', id);
+      error = retry.error;
+    } else {
+      error = null;
+    }
   }
 
   if (error) return { error: error.message }
@@ -176,11 +205,7 @@ export async function updateDiscount(formData: FormData) {
       .eq('discount_id', id)
   }
 
-  revalidatePath('/discounts')
-  await Promise.allSettled([
-    revalidateZenslabCache({ scope: 'discounts' }),
-    revalidateTerraCache({ scope: 'discounts' }),
-  ])
+  await revalidateDiscountCaches()
   return { success: true }
 }
 
@@ -193,10 +218,6 @@ export async function removeDiscountRule(ruleId: number) {
     .eq('id', ruleId)
 
   if (error) return { error: error.message }
-  revalidatePath('/discounts')
-  await Promise.allSettled([
-    revalidateZenslabCache({ scope: 'discounts' }),
-    revalidateTerraCache({ scope: 'discounts' }),
-  ])
+  await revalidateDiscountCaches()
   return { success: true }
 }

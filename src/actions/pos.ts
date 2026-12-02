@@ -127,7 +127,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
           collection_groups ( product_sup, tag, image_url, cover_image_url ),
           stock ( branch_id, qty ),
           discount_rules (
-            discounts ( id, name, discount_type, value, active )
+            discounts ( * )
           )
         `)
         .eq('category_id', 'prop')
@@ -154,6 +154,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
       let discountPercentString = "" 
       let appliedDiscountId = null
       let appliedDiscountName = null
+      let allowOntop = true
 
       const activeRule = p.discount_rules?.find((r: any) => r.discounts?.active === true)
 
@@ -163,6 +164,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
         
         appliedDiscountId = disc.id
         appliedDiscountName = disc.name
+        allowOntop = disc.allow_ontop !== false
 
         if (disc.discount_type === 'FIXED') {
           finalPrice = Math.max(0, originalPrice - discValue)
@@ -187,6 +189,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
         discount_label: discountPercentString, 
         discount_id: appliedDiscountId,
         discount_name: appliedDiscountName,
+        allow_ontop: allowOntop,
         image_url: resolvedImageUrl,
         barcode: p.barcode,
         product_sup: colGroup ? colGroup.product_sup : null,

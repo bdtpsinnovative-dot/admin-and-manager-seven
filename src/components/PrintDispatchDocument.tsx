@@ -72,10 +72,35 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
   // 2. ส่วนลดเซ็ตโปรโมชั่น (Set Promotion Discount)
   const setDiscountAmount = Number(snapshot?.set_discount_amount || 0);
 
-  // 3. ส่วนลดสินค้า / รายการสินค้า (Item Discounts) จาก order_items
-  const itemDiscountsFromItems = data?.order_items?.reduce((sum: number, item: any) => {
+  // 3. ส่วนลดสินค้า / รายการสินค้า (Item Discounts) จาก order_items, snapshot, หรือส่วนต่าง subtotal - totalItemsPrice
+  const itemDiscountsFromPieces = data?.order_items?.reduce((sum: number, item: any) => {
     return sum + (Number(item.discount_amount_per_piece || 0) * Number(item.qty || 1));
   }, 0) || 0;
+
+  const itemDiscountsFromSnapshot = Array.isArray(snapshot?.item_discounts)
+    ? snapshot.item_discounts.reduce((sum: number, d: any) => {
+        const qty = Number(d.qty || d.quantity || 1);
+        const perPiece = Number(d.discount_amount_per_piece ?? d.discount_per_piece ?? 0);
+        if (perPiece > 0) return sum + perPiece * qty;
+        if (d.discount_amount !== undefined) return sum + Number(d.discount_amount || 0);
+        if (d.original_price !== undefined && d.price !== undefined) {
+          return sum + Math.max(0, Number(d.original_price) - Number(d.price)) * qty;
+        }
+        return sum;
+      }, 0)
+    : 0;
+
+  const itemDiscountsFromSubtotalDiff =
+    totalItemsPrice > 0 && subtotal > totalItemsPrice
+      ? Math.round((subtotal - totalItemsPrice) * 100) / 100
+      : 0;
+
+  const itemDiscountsFromItems =
+    itemDiscountsFromPieces > 0
+      ? itemDiscountsFromPieces
+      : itemDiscountsFromSnapshot > 0
+        ? itemDiscountsFromSnapshot
+        : itemDiscountsFromSubtotalDiff;
 
   // 4. ส่วนลดพิเศษท้ายบิล (Special Discount / Rounding Adjustment)
   const specialPercent = Number(data?.special_discount_percent ?? snapshot?.special_discount?.percent ?? 0);
@@ -87,7 +112,10 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
   const baseAfterBaht = Math.max(0, baseBeforeSpecial - specialBaht);
 
   let specialDiscountAmount = 0;
-  if (specialPercent > 0 || specialBaht !== 0) {
+  if (totalSpecialDiscountFromDb !== null && (specialPercent > 0 || specialBaht !== 0)) {
+    // ใช้ยอดส่วนลดรวมจริงจาก DB ลบส่วนลดชั้นอื่นออก เพื่อรองรับกรณีมีสินค้าห้าม On-top (Net Price)
+    specialDiscountAmount = Math.round((totalSpecialDiscount - nonSpecialDiscounts) * 100) / 100;
+  } else if (specialPercent > 0 || specialBaht !== 0) {
     if (specialPercent > 0) {
       specialDiscountAmount = specialBaht + (baseAfterBaht * (specialPercent / 100));
     } else {
@@ -96,16 +124,13 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
   }
 
   // 5. ส่วนลดสินค้า / โปรโมชั่นระดับสินค้า (Item / Promotion Discount)
-  let itemPromotionDiscount = Math.max(
-    0,
-    Math.round((totalSpecialDiscount - couponDiscountAmount - setDiscountAmount - specialDiscountAmount) * 100) / 100
-  );
-
-  // กรณีที่ไม่มีส่วนลดระดับสินค้าจริง แต่มีส่วนลดพิเศษท้ายบิล ให้รวบยอดส่วนลดทั้งหมดเข้า Special Discount (ป้องกันเศษปัดทศนิยมแตกแถว)
-  if (itemDiscountsFromItems === 0 && itemPromotionDiscount > 0 && (specialPercent > 0 || specialBaht > 0)) {
-    specialDiscountAmount = Math.max(0, totalSpecialDiscount - couponDiscountAmount - setDiscountAmount);
-    itemPromotionDiscount = 0;
-  }
+  let itemPromotionDiscount =
+    itemDiscountsFromItems > 0
+      ? Math.round(itemDiscountsFromItems * 100) / 100
+      : Math.max(
+          0,
+          Math.round((totalSpecialDiscount - couponDiscountAmount - setDiscountAmount - specialDiscountAmount) * 100) / 100
+        );
 
   // Fallback สำหรับบิลเก่าที่ไม่มี snapshot แยกประเภท
   if (
@@ -402,8 +427,39 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
                   : (isRecordedPreOrder || (isWholeOrderPreOrder && outOfStockSnapshot.length === 0) || currentLiveQty < 0);
 
 
-              const price = item.price_at_sale ?? p.price ?? 0;
-              const total = price * item.qty;
+              const price = Number(item.price_at_sale ?? p.price ?? 0);
+              const qtyNum = Number(item.qty || 1);
+              const snapItemDisc = Array.isArray(snapshot?.item_discounts)
+                ? snapshot.item_discounts.find((d: any) =>
+                    (d.product_id && item.product_id && Number(d.product_id) === Number(item.product_id)) ||
+                    (d.id && item.product_id && Number(d.id) === Number(item.product_id))
+                  )
+                : null;
+              const discPerPieceFromDb = Number(item.discount_amount_per_piece || 0);
+              const discPerPieceFromSnap = snapItemDisc
+                ? Number(
+                    snapItemDisc.discount_amount_per_piece ??
+                    snapItemDisc.discount_per_piece ??
+                    (snapItemDisc.original_price !== undefined && snapItemDisc.price !== undefined
+                      ? Math.max(0, Number(snapItemDisc.original_price) - Number(snapItemDisc.price))
+                      : 0)
+                  )
+                : 0;
+              const originalPiecePrice =
+                discPerPieceFromDb > 0
+                  ? price + discPerPieceFromDb
+                  : discPerPieceFromSnap > 0
+                    ? price + discPerPieceFromSnap
+                    : Number(p.price || 0) > price
+                      ? Number(p.price)
+                      : price;
+              const itemDiscountPerPiece = Math.max(0, originalPiecePrice - price);
+              const itemDiscountTotal = itemDiscountPerPiece * qtyNum;
+              const itemDiscountPct = originalPiecePrice > 0 && itemDiscountPerPiece > 0
+                ? Math.round((itemDiscountPerPiece / originalPiecePrice) * 100)
+                : 0;
+
+              const total = price * qtyNum;
               const rowVat = total - (total / 1.07);
               const totalWithVat = total;
               const imageUrl = p.image_url || 'https://placehold.co/150x150?text=No+Image';
@@ -469,6 +525,14 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
                             Fulfill by: {item.branches.branch_name}
                           </p>
                         ) : null}
+                        {itemDiscountTotal > 0 && (
+                          <p className="text-[7.5px] font-medium text-red-600 mt-0.5">
+                            ส่วนลดสินค้ารายชิ้น{itemDiscountPct > 0 ? ` (-${itemDiscountPct}%)` : ''}: -฿{itemDiscountTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            <span className="text-neutral-400 font-normal ml-1">
+                              (จากปกติ ฿{(originalPiecePrice * qtyNum).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                            </span>
+                          </p>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -482,6 +546,11 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
                     {rowVat.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                   <td className="py-2 border-b border-neutral-100 text-right align-middle text-[11px] font-semibold text-neutral-800">
+                    {itemDiscountTotal > 0 && (
+                      <span className="block text-[8.5px] text-neutral-400 line-through font-normal leading-tight">
+                        {(originalPiecePrice * qtyNum).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    )}
                     {totalWithVat.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                 </tr>
