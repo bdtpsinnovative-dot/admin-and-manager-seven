@@ -2727,6 +2727,7 @@ export default function DiscountHubClient({
   const [posEditDiscountType, setPosEditDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [posCreateAllowOntop, setPosCreateAllowOntop] = useState<boolean>(true);
   const [posEditAllowOntop, setPosEditAllowOntop] = useState<boolean>(true);
+  const [posEditProductSearch, setPosEditProductSearch] = useState("");
   const [posSelectedProductIds, setPosSelectedProductIds] = useState<string[]>([]);
   const [posCreateBranchId, setPosCreateBranchId] = useState<string>("");
   const [removingRuleId, setRemovingRuleId] = useState<number | null>(null);
@@ -2959,6 +2960,48 @@ export default function DiscountHubClient({
       return true;
     });
   }, [posDiscounts, posSearch, posFilterStatus]);
+
+  // ── ตรวจหาสินค้าที่ผูกส่วนลด POS ซ้อนกัน (Active) ─────────────────────────
+  const activePosDiscountsByProduct = useMemo(() => {
+    const map = new Map<number, Array<{ id: number; name: string; value: number; discount_type: string; allow_ontop?: boolean }>>();
+    for (const d of posDiscounts) {
+      if (!d.active) continue;
+      for (const r of d.discount_rules || []) {
+        if (!r.product_id) continue;
+        const list = map.get(r.product_id) || [];
+        list.push({
+          id: d.id,
+          name: d.name,
+          value: d.value,
+          discount_type: d.discount_type,
+          allow_ontop: d.allow_ontop,
+        });
+        map.set(r.product_id, list);
+      }
+    }
+    return map;
+  }, [posDiscounts]);
+
+  const posCreateOverlapSummary = useMemo(() => {
+    if (posSelectedProductIds.length === 0) return { overlapCount: 0, conflicts: [] as Array<{ id: number; name: string; count: number }> };
+    const conflictMap = new Map<number, { id: number; name: string; count: number }>();
+    let overlapCount = 0;
+    for (const pid of posSelectedProductIds) {
+      const existing = activePosDiscountsByProduct.get(Number(pid));
+      if (existing && existing.length > 0) {
+        overlapCount += 1;
+        for (const d of existing) {
+          const prev = conflictMap.get(d.id);
+          if (prev) prev.count += 1;
+          else conflictMap.set(d.id, { id: d.id, name: d.name, count: 1 });
+        }
+      }
+    }
+    return {
+      overlapCount,
+      conflicts: Array.from(conflictMap.values()),
+    };
+  }, [posSelectedProductIds, activePosDiscountsByProduct]);
 
   // ── POS Handlers ───────────────────────────────────────────────────────────
   const handleTogglePosStatus = (id: number, currentActive: boolean) => {
@@ -4782,6 +4825,24 @@ export default function DiscountHubClient({
                       ? branches.find((b) => b.id === targetBranchId)?.branch_name || `สาขา #${targetBranchId}`
                       : "ทุกสาขา";
 
+                    const overlapMap = new Map<number, { id: number; name: string; count: number }>();
+                    let overlapProductCount = 0;
+                    if (item.active) {
+                      for (const r of item.discount_rules || []) {
+                        if (!r.product_id) continue;
+                        const others = (activePosDiscountsByProduct.get(r.product_id) || []).filter((d) => d.id !== item.id);
+                        if (others.length > 0) {
+                          overlapProductCount += 1;
+                          for (const o of others) {
+                            const prev = overlapMap.get(o.id);
+                            if (prev) prev.count += 1;
+                            else overlapMap.set(o.id, { id: o.id, name: o.name, count: 1 });
+                          }
+                        }
+                      }
+                    }
+                    const overlapConflicts = Array.from(overlapMap.values());
+
                     return (
                       <tr key={item.id} className="hover:bg-slate-50 transition">
                         <td className="px-6 py-4">
@@ -4801,6 +4862,14 @@ export default function DiscountHubClient({
                               </span>
                             )}
                           </div>
+                          {overlapConflicts.length > 0 && (
+                            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-amber-50 border border-amber-200 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                              <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                              <span>
+                                ซ้อนกับ: {overlapConflicts.map((c) => `"${c.name}" (#${c.id})`).join(", ")} • {overlapProductCount} รายการ
+                              </span>
+                            </div>
+                          )}
                           {item.code && (
                             <p className="text-xs text-slate-600 font-mono font-semibold mt-0.5">
                               {item.code}
@@ -5425,6 +5494,19 @@ export default function DiscountHubClient({
                         </span>
                       )}
                     </p>
+                    {posCreateOverlapSummary.overlapCount > 0 && (
+                      <div className="mt-2.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <p className="font-bold">
+                            พบสินค้า {posCreateOverlapSummary.overlapCount.toLocaleString()} รายการ ที่ผูกส่วนลดเปิดใช้งานอยู่แล้ว
+                          </p>
+                          <p className="text-[10px] text-amber-800">
+                            ซ้อนกับ: {posCreateOverlapSummary.conflicts.map((c) => `"${c.name}" (#${c.id} • ${c.count} รายการ)`).join(", ")}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -5467,7 +5549,7 @@ export default function DiscountHubClient({
       {/* ===================================================================== */}
       {isPosEditOpen && editingPosDiscount && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] border border-slate-200">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-200">
             <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50/50">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
@@ -5483,6 +5565,7 @@ export default function DiscountHubClient({
                 onClick={() => {
                   setIsPosEditOpen(false);
                   setEditingPosDiscount(null);
+                  setPosEditProductSearch("");
                 }}
                 className="p-1.5 hover:bg-slate-100 rounded-lg transition text-slate-400"
               >
@@ -5503,8 +5586,9 @@ export default function DiscountHubClient({
                   e.preventDefault();
                   await handleEditPosDiscount(new FormData(e.currentTarget));
                 }}
-                className="space-y-4"
+                className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start"
               >
+                <div className="space-y-4">
                 <input type="hidden" name="discount_id" value={editingPosDiscount.id} />
 
                 <div>
@@ -5676,7 +5760,9 @@ export default function DiscountHubClient({
                   </label>
                 </div>
 
-                {/* Linked products review & remove */}
+                </div>
+
+                {/* ฝั่งขวา: สินค้าที่ผูกอยู่ + ค้นหา + แจ้งเตือนซ้อน */}
                 {(() => {
                   const linkedItems = (editingPosDiscount.discount_rules || [])
                     .map((r: any) => {
@@ -5685,62 +5771,124 @@ export default function DiscountHubClient({
                     })
                     .filter(Boolean);
 
-                  if (linkedItems.length === 0) return null;
+                  const q = posEditProductSearch.trim().toLowerCase();
+                  const filteredLinkedItems = q
+                    ? linkedItems.filter((lp: any) =>
+                        (lp.name || "").toLowerCase().includes(q) ||
+                        (lp.sku || "").toLowerCase().includes(q)
+                      )
+                    : linkedItems;
 
                   return (
-                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                      <label className="block text-xs font-bold text-slate-700">
-                        สินค้าที่ผูกอยู่ ({linkedItems.length} รายการ)
-                      </label>
-                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 max-h-40 overflow-y-auto space-y-1.5">
-                        {linkedItems.map((lp: any) => (
-                          <div
-                            key={lp.ruleId}
-                            className="flex items-center gap-2.5 bg-white rounded-lg px-2.5 py-1.5 border border-slate-200"
-                          >
-                            <div className="w-6 h-6 rounded overflow-hidden flex-shrink-0 bg-slate-100">
-                              {getImageUrl(lp.image_url) ? (
-                                <img
-                                  src={getImageUrl(lp.image_url)!}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <Package className="w-3 h-3 text-slate-300 mx-auto" />
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-medium text-slate-800 truncate">
-                                {lp.name || "—"}
-                              </p>
-                              <p className="text-[10px] text-slate-400 font-mono">{lp.sku}</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePosRule(lp.ruleId)}
-                              disabled={removingRuleId === lp.ruleId}
-                              className="text-slate-300 hover:text-rose-500 p-1 transition"
-                              title="ถอดสินค้าออก"
-                            >
-                              {removingRuleId === lp.ruleId ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <X className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          </div>
-                        ))}
+                    <div className="space-y-2.5 lg:border-l lg:border-slate-100 lg:pl-6 flex flex-col">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-bold text-slate-800">
+                          สินค้าที่ผูกอยู่ ({linkedItems.length.toLocaleString()} รายการ)
+                        </label>
+                        {q && (
+                          <span className="text-[10px] text-slate-500 font-semibold">
+                            พบ {filteredLinkedItems.length.toLocaleString()} รายการ
+                          </span>
+                        )}
                       </div>
+
+                      {linkedItems.length > 0 ? (
+                        <>
+                          <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={posEditProductSearch}
+                              onChange={(e) => setPosEditProductSearch(e.target.value)}
+                              placeholder="ค้นหาชื่อสินค้า หรือ SKU..."
+                              className="w-full bg-slate-50 border border-slate-200 focus:border-slate-900 focus:bg-white rounded-lg pl-8 pr-8 py-2 text-xs outline-none transition"
+                            />
+                            {posEditProductSearch && (
+                              <button
+                                type="button"
+                                onClick={() => setPosEditProductSearch("")}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 h-[380px] overflow-y-auto space-y-1.5">
+                            {filteredLinkedItems.length === 0 ? (
+                              <div className="h-full flex flex-col items-center justify-center text-slate-400 text-xs">
+                                <p>ไม่พบสินค้าที่ตรงกับ &quot;{posEditProductSearch}&quot;</p>
+                              </div>
+                            ) : (
+                              filteredLinkedItems.map((lp: any) => {
+                                const others = (activePosDiscountsByProduct.get(Number(lp.id)) || []).filter(
+                                  (d) => d.id !== editingPosDiscount.id
+                                );
+                                return (
+                                  <div
+                                    key={lp.ruleId}
+                                    className="flex items-center gap-2.5 bg-white rounded-lg px-2.5 py-2 border border-slate-200"
+                                  >
+                                    <div className="w-7 h-7 rounded overflow-hidden flex-shrink-0 bg-slate-100">
+                                      {getImageUrl(lp.image_url) ? (
+                                        <img
+                                          src={getImageUrl(lp.image_url)!}
+                                          alt=""
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <Package className="w-3.5 h-3.5 text-slate-300 mx-auto mt-1.5" />
+                                      )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-xs font-medium text-slate-800 truncate">
+                                        {lp.name || "—"}
+                                      </p>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <p className="text-[10px] text-slate-400 font-mono">{lp.sku}</p>
+                                        {others.length > 0 && (
+                                          <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                                            <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
+                                            ซ้อน: {others.map((o) => `"${o.name}" #${o.id}`).join(", ")}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemovePosRule(lp.ruleId)}
+                                      disabled={removingRuleId === lp.ruleId}
+                                      className="text-slate-300 hover:text-rose-500 p-1 transition"
+                                      title="ถอดสินค้าออก"
+                                    >
+                                      {removingRuleId === lp.ruleId ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <X className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-6 text-center text-xs text-slate-400">
+                          ใช้กับทุกสินค้าในระบบ (ไม่ได้เจาะจงรายชิ้น)
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <div className="lg:col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => {
                       setIsPosEditOpen(false);
                       setEditingPosDiscount(null);
+                      setPosEditProductSearch("");
                     }}
                     className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition"
                   >

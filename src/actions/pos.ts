@@ -80,7 +80,7 @@ export async function clearPosCache() {
 
 const getCachedPromotionsState = unstable_cache(
   async (): Promise<{ signature: string; noOntopIds: number[] }> => {
-    const [{ data: discounts }, { data: noOntopRules }] = await Promise.all([
+    const [{ data: discounts }, { data: noOntopRules }, { count: rulesCount }, { data: latestRule }] = await Promise.all([
       supabaseAdmin
         .from('discounts')
         .select('id, active, allow_ontop, value, discount_type, name')
@@ -90,6 +90,15 @@ const getCachedPromotionsState = unstable_cache(
         .select('product_id, discounts!inner(active, allow_ontop)')
         .eq('discounts.active', true)
         .eq('discounts.allow_ontop', false),
+      supabaseAdmin
+        .from('discount_rules')
+        .select('*', { count: 'exact', head: true }),
+      supabaseAdmin
+        .from('discount_rules')
+        .select('id')
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ])
 
     const noOntopIds = Array.from(
@@ -97,7 +106,7 @@ const getCachedPromotionsState = unstable_cache(
     )
 
     return {
-      signature: JSON.stringify(discounts || []),
+      signature: JSON.stringify({ discounts: discounts || [], rulesCount: rulesCount || 0, latestRuleId: latestRule?.id || 0 }),
       noOntopIds,
     }
   },
