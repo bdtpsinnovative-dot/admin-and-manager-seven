@@ -9,15 +9,19 @@ export default function PaymentSlipViewer({
   orderId,
   orderCode,
   compact = false,
+  slot = 'deposit',
+  label,
 }: {
   orderId: number
   orderCode: string
   compact?: boolean
+  slot?: 'deposit' | 'balance'
+  label?: string
 }) {
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [isOpen, setIsOpen] = useState(false)
-  const thumbnailUrl = `/api/payment-slips/${orderId}?thumbnail=1`
-  const fullImageUrl = `/api/payment-slips/${orderId}`
+  const thumbnailUrl = `/api/payment-slips/${orderId}?thumbnail=1${slot === 'balance' ? '&slot=balance' : ''}`
+  const fullImageUrl = `/api/payment-slips/${orderId}${slot === 'balance' ? '?slot=balance' : ''}`
 
   useEffect(() => {
     if (!isOpen) return
@@ -78,7 +82,7 @@ export default function PaymentSlipViewer({
         ) : (
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <ImageIcon className="h-3.5 w-3.5 text-emerald-600" /> หลักฐานการชำระเงิน
+              <ImageIcon className="h-3.5 w-3.5 text-emerald-600" /> {label || 'หลักฐานการชำระเงิน'}
             </span>
             <span className="mt-0.5 block text-[10px] text-slate-400">
               {loadState === 'loading' ? 'กำลังตรวจสอบสลิป...' : 'กดเพื่อดูรูปขนาดใหญ่'}
@@ -98,7 +102,7 @@ export default function PaymentSlipViewer({
           <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-800">หลักฐานการชำระเงิน</h3>
+                <h3 className="text-sm font-bold text-slate-800">{label || 'หลักฐานการชำระเงิน'}</h3>
                 <p className="mt-0.5 font-mono text-[10px] text-slate-400">{orderCode}</p>
               </div>
               <button type="button" onClick={() => setIsOpen(false)} className="rounded-full bg-slate-100 p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-700" aria-label="ปิดรูปสลิป">

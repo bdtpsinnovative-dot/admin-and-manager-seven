@@ -752,15 +752,39 @@ export default function SaleDispatchMonitorPage() {
 
                               {order.discount_snapshot?.slip_uploaded_by_name && (
                                 <div className="text-slate-600">
-                                  • แนบสลิปโดย: <strong className="text-slate-900">{order.discount_snapshot.slip_uploaded_by_name}</strong>{' '}
+                                  • แนบสลิป{order.discount_snapshot?.is_deposit_order || order.discount_snapshot?.is_slab_order ? 'มัดจำ' : ''}โดย: <strong className="text-slate-900">{order.discount_snapshot.slip_uploaded_by_name}</strong>{' '}
                                   <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.slip_uploaded_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-800'}`}>
                                     {order.discount_snapshot.slip_uploaded_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
                                   </span>{' '}
                                   {order.discount_snapshot.slip_uploaded_at && `เมื่อ ${new Date(order.discount_snapshot.slip_uploaded_at).toLocaleString('th-TH')}`}
                                 </div>
                               )}
+
+                              {order.discount_snapshot?.balance_slip_uploaded_by_name && (
+                                <div className="text-slate-600">
+                                  • แนบสลิปยอดคงเหลือโดย: <strong className="text-slate-900">{order.discount_snapshot.balance_slip_uploaded_by_name}</strong>{' '}
+                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.balance_slip_uploaded_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-800'}`}>
+                                    {order.discount_snapshot.balance_slip_uploaded_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
+                                  </span>{' '}
+                                  {order.discount_snapshot.balance_slip_uploaded_at && `เมื่อ ${new Date(order.discount_snapshot.balance_slip_uploaded_at).toLocaleString('th-TH')}`}
+                                </div>
+                              )}
                             </div>
                           </div>
+
+                          {/* สรุปยอดมัดจำ / ยอดคงเหลือ (สำหรับบิลมัดจำ) */}
+                          {(order.discount_snapshot?.is_deposit_order || order.discount_snapshot?.is_slab_order || (Number(order.discount_snapshot?.deposit_amount || 0) > 0 && Number(order.discount_snapshot?.remaining_balance || 0) > 0)) && (
+                            <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-lg text-xs space-y-1">
+                              <div className="flex items-center justify-between font-bold text-amber-900">
+                                <span>ยอดมัดจำ ({Number(order.discount_snapshot?.deposit_percent || 50)}%)</span>
+                                <span>฿{Number(order.discount_snapshot?.deposit_amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              </div>
+                              <div className="flex items-center justify-between font-bold text-slate-700">
+                                <span>ยอดคงเหลือที่ต้องชำระ</span>
+                                <span>฿{Number(order.discount_snapshot?.remaining_balance || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              </div>
+                            </div>
+                          )}
 
                           {/* Action Buttons */}
                           <div className="space-y-2 pt-2">
@@ -773,12 +797,26 @@ export default function SaleDispatchMonitorPage() {
                                 <div className="w-full py-3 bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-not-allowed">
                                   <CheckCircle className="w-4 h-4" /> บิลนี้ปิดงาน/ส่งมอบสำเร็จแล้ว
                                 </div>
-                                <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} />
+                                {(order.discount_snapshot?.is_deposit_order || order.discount_snapshot?.is_slab_order || (Number(order.discount_snapshot?.deposit_amount || 0) > 0 && Number(order.discount_snapshot?.remaining_balance || 0) > 0)) ? (
+                                  <div className="space-y-2">
+                                    <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} slot="deposit" label="สลิปมัดจำ" />
+                                    <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} slot="balance" label="สลิปยอดคงเหลือ" />
+                                  </div>
+                                ) : (
+                                  <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} />
+                                )}
                               </div>
                             ) : (
                                 <>
                                   {(order.status === 'PENDING' || order.status === 'PROCESSING') && (
-                                    <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} />
+                                    (order.discount_snapshot?.is_deposit_order || order.discount_snapshot?.is_slab_order || (Number(order.discount_snapshot?.deposit_amount || 0) > 0 && Number(order.discount_snapshot?.remaining_balance || 0) > 0)) ? (
+                                      <div className="space-y-2">
+                                        <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} slot="deposit" label="สลิปมัดจำ" />
+                                        <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} slot="balance" label="สลิปยอดคงเหลือ" />
+                                      </div>
+                                    ) : (
+                                      <PaymentSlipUploader orderId={order.id} orderCode={order.order_code} />
+                                    )
                                   )}
 
                                   {order.status === 'PENDING' && (

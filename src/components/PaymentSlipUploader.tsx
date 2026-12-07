@@ -13,12 +13,25 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max)
 }
 
-export default function PaymentSlipUploader({ orderId, orderCode }: { orderId: number; orderCode: string }) {
+export default function PaymentSlipUploader({
+  orderId,
+  orderCode,
+  slot = 'deposit',
+  label,
+}: {
+  orderId: number
+  orderCode: string
+  slot?: 'deposit' | 'balance'
+  label?: string
+}) {
+  const slotQuery = slot === 'balance' ? '?slot=balance' : ''
+  const slotAmpQuery = slot === 'balance' ? '&slot=balance' : ''
+  const baseUrl = `/api/payment-slips/${orderId}${slotQuery}`
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
   const dragRef = useRef<{ pointerId: number; origin: Point; position: Point } | null>(null)
   const [sourceUrl, setSourceUrl] = useState<string | null>(null)
-  const [previewUrl, setPreviewUrl] = useState(`/api/payment-slips/${orderId}`)
+  const [previewUrl, setPreviewUrl] = useState(baseUrl)
   const [hasExistingSlip, setHasExistingSlip] = useState(false)
   const [imageSize, setImageSize] = useState({ width: 1, height: 1 })
   const [zoom, setZoom] = useState(1)
@@ -178,7 +191,7 @@ export default function PaymentSlipUploader({ orderId, orderCode }: { orderId: n
       const blob = await createCroppedBlob()
       const formData = new FormData()
       formData.append('file', blob, `payment-slip-${orderCode}.jpg`)
-      const response = await fetch(`/api/payment-slips/${orderId}`, { method: 'POST', body: formData })
+      const response = await fetch(baseUrl, { method: 'POST', body: formData })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'อัปโหลดสลิปไม่สำเร็จ')
 
@@ -196,12 +209,12 @@ export default function PaymentSlipUploader({ orderId, orderCode }: { orderId: n
   async function deleteSlip() {
     setDeleting(true)
     try {
-      const response = await fetch(`/api/payment-slips/${orderId}`, { method: 'DELETE' })
+      const response = await fetch(baseUrl, { method: 'DELETE' })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'ลบสลิปไม่สำเร็จ')
 
       setHasExistingSlip(false)
-      setPreviewUrl(`/api/payment-slips/${orderId}?v=${Date.now()}`)
+      setPreviewUrl(`/api/payment-slips/${orderId}?v=${Date.now()}${slotAmpQuery}`)
       setShowDeleteConfirm(false)
       toast.success('ลบสลิปเรียบร้อยแล้ว')
     } catch (error) {
@@ -235,7 +248,7 @@ export default function PaymentSlipUploader({ orderId, orderCode }: { orderId: n
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
               {hasExistingSlip && <Check className="h-3.5 w-3.5 text-teal-600" />}
-              {hasExistingSlip ? 'แนบหลักฐานแล้ว' : 'หลักฐานการชำระเงิน (ไม่บังคับ)'}
+              {label ? `${label}${hasExistingSlip ? ' (แนบแล้ว)' : ''}` : (hasExistingSlip ? 'แนบหลักฐานแล้ว' : 'หลักฐานการชำระเงิน (ไม่บังคับ)')}
             </p>
             <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
               {hasExistingSlip ? 'กดรูปเพื่อดูสลิป หรือแนบใหม่เพื่อเปลี่ยนไฟล์' : 'แนบภายหลังได้'}

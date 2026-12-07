@@ -4,14 +4,17 @@ import { createClient } from "../lib/supabase/server"; // ✅ ใช้ตัว
 import { revalidatePath } from "next/cache";
 import { revalidateZenslabCache } from "../lib/revalidateZenslab";
 import { revalidateTerraCache } from "../lib/revalidateTerra";
+import { ADMIN_CACHE_TAGS, invalidateAdminTags } from "../lib/admin-cache";
 import { clearPosCache } from "./pos";
 
 const TABLE_DISCOUNTS = 'discounts'
 const TABLE_RULES = 'discount_rules'
 
 async function revalidateDiscountCaches() {
+  invalidateAdminTags(ADMIN_CACHE_TAGS.PROMOTIONS)
   revalidatePath('/discounts')
   revalidatePath('/manager/pos')
+  revalidatePath('/sale/pos')
   await Promise.allSettled([
     clearPosCache(),
     revalidateZenslabCache({ scope: 'discounts' }),

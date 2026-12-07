@@ -179,7 +179,9 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
             : 5000))
     : 0;
 
-  const depositPercent = isSlabDoc
+  const hasDepositDoc = isSlabDoc || Boolean(data?.discount_snapshot?.is_deposit_order) || (Number(data?.discount_snapshot?.deposit_amount || 0) > 0 && Number(data?.discount_snapshot?.remaining_balance || 0) > 0);
+
+  const depositPercent = hasDepositDoc
     ? Number(data?.deposit_percent ?? data?.discount_snapshot?.deposit_percent ?? 50)
     : 100;
 
@@ -193,12 +195,12 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
     : grandTotal;
 
   const savedDepositAmount = Number(data?.discount_snapshot?.deposit_amount || 0);
-  const depositAmount = isSlabDoc
+  const depositAmount = hasDepositDoc
     ? (savedDepositAmount > 0 && savedDepositAmount <= finalGrandTotal
         ? savedDepositAmount
         : Math.round(finalGrandTotal * (depositPercent / 100) * 100) / 100)
     : finalGrandTotal;
-  const remainingBalance = isSlabDoc ? Math.max(0, Math.round((finalGrandTotal - depositAmount) * 100) / 100) : 0;
+  const remainingBalance = hasDepositDoc ? Math.max(0, Math.round((finalGrandTotal - depositAmount) * 100) / 100) : 0;
 
   // โลโก้หัวบิล: แสดง ZENSLAB เฉพาะเมื่อมีสินค้าหมวดแผ่นไม้ ZENSLABS ในบิลเท่านั้น นอกนั้นเป็น TERRA HOME STUDIO
   const isZenslabDoc = isSlabDoc;
@@ -816,6 +818,18 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
                   <span className="text-[10px] font-bold text-neutral-900 uppercase tracking-widest mt-0.5">Total (THB)</span>
                   <span className="text-base font-bold text-neutral-900">{grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                 </div>
+                {hasDepositDoc && (
+                  <>
+                    <div className="flex justify-between items-center py-1 text-[9.5px] font-bold text-neutral-900 border-t border-neutral-200 bg-amber-50/70 px-1.5 rounded-t">
+                      <span>ยอดมัดจำ ({depositPercent}%)</span>
+                      <span className="font-mono">{depositAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-1 text-[9.5px] font-bold text-neutral-700 border-t border-neutral-200 px-1.5">
+                      <span>ยอดส่วนต่างที่เหลือ</span>
+                      <span className="font-mono">{remainingBalance.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 

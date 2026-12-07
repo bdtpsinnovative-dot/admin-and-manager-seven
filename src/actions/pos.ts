@@ -3,6 +3,9 @@
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { unstable_cache } from 'next/cache'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+import { ADMIN_CACHE_TAGS, ADMIN_CACHE_TTL } from '@/lib/admin-cache'
 import {
   matchesStorefrontCategory,
   productColorValues,
@@ -41,6 +44,7 @@ export interface PosSetBundle {
 // ✨ ระบบ In-Memory Cache เพื่อประหยัด Egress Data และลดการยิง Query ซ้ำซ้อนไปที่ Supabase
 interface PosCache {
   timestamp: number;
+  discountsSignature: string;
   products: any[];
   branches: any[];
   categories: any[];
@@ -68,17 +72,53 @@ interface SlabsCache {
 let slabsCache: SlabsCache | null = null;
 const SLABS_CACHE_TTL = 10 * 60 * 1000; // แคชแผ่นไม้สแลปไว้ 10 นาที
 
-const CLOSED_PRODUCT_STATUSES = new Set(['paused', 'inactive', 'draft', 'archived']);
-
-function isProductSellable(p: any): boolean {
-  const st = String(p?.status || '').toLowerCase().trim();
-  return !CLOSED_PRODUCT_STATUSES.has(st);
-}
-
 export async function clearPosCache() {
   posCache = null;
   furnitureCache = null;
   slabsCache = null;
+}
+
+const getCachedPromotionsState = unstable_cache(
+  async (): Promise<{ signature: string; noOntopIds: number[] }> => {
+    const [{ data: discounts }, { data: noOntopRules }] = await Promise.all([
+      supabaseAdmin
+        .from('discounts')
+        .select('id, active, allow_ontop, value, discount_type, name')
+        .order('id', { ascending: true }),
+      supabaseAdmin
+        .from('discount_rules')
+        .select('product_id, discounts!inner(active, allow_ontop)')
+        .eq('discounts.active', true)
+        .eq('discounts.allow_ontop', false),
+    ])
+
+    const noOntopIds = Array.from(
+      new Set((noOntopRules || []).map((r: any) => Number(r.product_id)).filter(Boolean))
+    )
+
+    return {
+      signature: JSON.stringify(discounts || []),
+      noOntopIds,
+    }
+  },
+  ['admin:pos-promotions-state:v1'],
+  {
+    revalidate: ADMIN_CACHE_TTL.MASTER_SECONDS,
+    tags: [ADMIN_CACHE_TAGS.PROMOTIONS],
+  }
+)
+
+export async function getCartAllowOntopMap(productIds: number[]): Promise<Record<number, boolean>> {
+  const uniqueIds = Array.from(new Set(productIds.filter(id => Number.isFinite(id) && id > 0)))
+  if (uniqueIds.length === 0) return {}
+
+  const { noOntopIds } = await getCachedPromotionsState()
+  const noOntopSet = new Set(noOntopIds)
+  const map: Record<number, boolean> = {}
+  for (const id of uniqueIds) {
+    map[id] = !noOntopSet.has(id)
+  }
+  return map
 }
 
 async function ensurePosCache(forceRefresh: boolean = false) {
@@ -88,8 +128,13 @@ async function ensurePosCache(forceRefresh: boolean = false) {
   })
 
   const now = Date.now();
-  if (!forceRefresh && posCache && (now - posCache.timestamp < CACHE_TTL)) {
+  const { signature: currentSignature } = await getCachedPromotionsState();
+  if (!forceRefresh && posCache && (now - posCache.timestamp < CACHE_TTL) && posCache.discountsSignature === currentSignature) {
     return { success: true, fromCache: true }
+  }
+  if (posCache && posCache.discountsSignature !== currentSignature) {
+    furnitureCache = null;
+    slabsCache = null;
   }
 
   const { data: branches, error: branchError } = await supabase
@@ -147,7 +192,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
   const uniqueCategories = Array.from(new Set(collections?.map(c => (c.product_sup || '').trim()).filter(Boolean))).sort()
 
   const formattedProducts = allProducts
-    .filter(p => isProductSellable(p) && (!p.collection_groups || !p.collection_groups.tag || p.collection_groups.tag.toLowerCase().includes('prop')))
+    .filter(p => !p.collection_groups || !p.collection_groups.tag || p.collection_groups.tag.toLowerCase().includes('prop'))
     .map(p => {
       const originalPrice = Number(p.price) || 0
       let finalPrice = originalPrice
@@ -288,6 +333,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
 
   posCache = {
     timestamp: now,
+    discountsSignature: currentSignature,
     products: formattedProducts,
     branches: branches || [],
     categories: uniqueCategories,
@@ -687,7 +733,7 @@ export async function getFurnitureProducts(
     const subcatSet = new Set<string>();
     const brandSet = new Set<string>();
 
-    const formattedFurniture = furnitureData.filter(isProductSellable).map((p) => {
+    const formattedFurniture = furnitureData.map((p) => {
       const rawCol = Array.isArray(p.collection_groups) ? p.collection_groups[0] : p.collection_groups;
       const isSlab = p.category_id === 'SLABS' || (p.sku && (p.sku.startsWith('ZLB-') || p.sku.startsWith('WOODSLABS') || p.sku.startsWith('LEG-')));
       const rawSpecs = (p.specs && typeof p.specs === 'object') ? p.specs : {};
@@ -871,7 +917,7 @@ export async function getSlabsProducts(
     const seenIds = new Set<number>();
     const slabsData: any[] = [];
     for (const row of rawRows) {
-      if (!seenIds.has(row.id) && isProductSellable(row)) {
+      if (!seenIds.has(row.id)) {
         seenIds.add(row.id);
         slabsData.push(row);
       }
@@ -1310,6 +1356,7 @@ export interface CheckoutPayload {
   setDiscountAmount?: number;       // 📦 มูลค่าส่วนลดเซ็ต
   appliedSetPromos?: any[];         // 📦 ข้อมูลเซ็ตโปรโมชั่นที่ได้รับ
   isSlabOrder?: boolean;            // 🪵 บิลแผ่นไม้ ZENSLABS
+  isDepositOrder?: boolean;         // 💰 บิลมัดจำ (เช่น TERRA 50% หรือ ZENSLABS)
   woodPermitFee?: number;           // 📜 ค่าใบกำกับไม้
   depositPercent?: number;          // 💰 เปอร์เซ็นต์มัดจำ (ขั้นต่ำ 50% - 100%)
   depositAmount?: number;           // 💰 ยอดเงินมัดจำที่ระบุ (บาท)
@@ -1433,14 +1480,19 @@ export async function processCheckout(payload: CheckoutPayload): Promise<Checkou
         baht: payload.specialDiscountBaht || 0
       }
     }
-    if (isSlabOrder) {
+    const isDepositOrder = isSlabOrder || Boolean(payload.isDepositOrder)
+
+    if (isDepositOrder) {
       const reqPercent = Number(payload.depositPercent)
       const safePercent = !isNaN(reqPercent) && reqPercent > 0 && reqPercent <= 100
         ? Math.round(reqPercent * 100) / 100
         : 50
+      discountSnapshot.is_deposit_order = true
+      discountSnapshot.deposit_percent = safePercent
+    }
+    if (isSlabOrder) {
       discountSnapshot.is_slab_order = true
       discountSnapshot.wood_permit_fee = payload.woodPermitFee !== undefined ? Number(payload.woodPermitFee) : 5000
-      discountSnapshot.deposit_percent = safePercent
     }
     if (payload.couponCode) {
       discountSnapshot.coupon = {
@@ -1508,8 +1560,7 @@ export async function processCheckout(payload: CheckoutPayload): Promise<Checkou
       ? Math.round(Number(payload.vatAmount) * 100) / 100
       : Math.round((finalTotalAmount - (finalTotalAmount / 1.07)) * 100) / 100
 
-    if (isSlabOrder) {
-      const minDeposit = Math.round(finalTotalAmount * 0.5 * 100) / 100
+    if (isDepositOrder) {
       const reqAmount = Number(payload.depositAmount)
       const safePercent = Number(discountSnapshot.deposit_percent || 50)
       const calculatedByPercent = Math.round(finalTotalAmount * (safePercent / 100) * 100) / 100

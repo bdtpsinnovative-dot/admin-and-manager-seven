@@ -87,10 +87,16 @@ export async function requestR2Object(
   return response
 }
 
-export function paymentSlipKey(orderId: number) {
-  return `payment-slips/orders/${orderId}.jpg`
+export type PaymentSlipSlot = 'deposit' | 'balance'
+
+export function paymentSlipKey(orderId: number, slot: PaymentSlipSlot = 'deposit') {
+  return slot === 'balance'
+    ? `payment-slips/orders/${orderId}-balance.jpg`
+    : `payment-slips/orders/${orderId}.jpg`
 }
 
-export function paymentSlipThumbnailKey(orderId: number) {
-  return `payment-slips/orders/${orderId}-thumbnail.jpg`
+export function paymentSlipThumbnailKey(orderId: number, slot: PaymentSlipSlot = 'deposit') {
+  return slot === 'balance'
+    ? `payment-slips/orders/${orderId}-balance-thumbnail.jpg`
+    : `payment-slips/orders/${orderId}-thumbnail.jpg`
 }

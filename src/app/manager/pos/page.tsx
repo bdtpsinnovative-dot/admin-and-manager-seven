@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
-import { getPosData, getPosProductsPage, processCheckout, CheckoutPayload, getNearbyStock, getOrderForEdit, PosSetBundle, validatePosCoupon, updateProductPrice, getSlabsProducts, getFurnitureProducts } from '@/actions/pos'
+import { getPosData, getCartAllowOntopMap, getPosProductsPage, processCheckout, CheckoutPayload, getNearbyStock, getOrderForEdit, PosSetBundle, validatePosCoupon, updateProductPrice, getSlabsProducts, getFurnitureProducts } from '@/actions/pos'
 import { FolderOpen, Store, Truck, Receipt, MapPin, Save, AlertTriangle, AlertCircle, Info, X, Plus, Minus, FileText, Trash2, Printer, RefreshCw, Clock, Menu, Sparkles, Ticket, SlidersHorizontal, Armchair, Tag, Edit3, Loader2, Layers, Package, Ruler, FileCheck, Calculator, User, Building2, Users, Percent, Check, ChevronRight, Search, Box, Camera, Lock, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import StorefrontFilterDrawer from '@/components/pos/StorefrontFilterDrawer'
@@ -209,8 +209,10 @@ export default function ManagerPOSPage() {
   const [shippingCost, setShippingCost] = useState<string>('') // 🚚 ค่าจัดส่ง / ค่าบริการส่ง
   const [waiveShippingFee, setWaiveShippingFee] = useState<boolean>(true) // 🚚 ยกเว้นค่าส่งเมื่อยอดครบ 20,000฿
   const [isCustomerFormOpen, setIsCustomerFormOpen] = useState(false) // ซ่อนฟอร์มไว้ก่อน ประหยัดที่!
-  const [slabDepositPercent, setSlabDepositPercent] = useState<string>('50') // 💰 เปอร์เซ็นต์มัดจำแผ่นไม้ (ขั้นต่ำ 50% - 100%)
+  const [slabDepositPercent, setSlabDepositPercent] = useState<string>('50') // 💰 เปอร์เซ็นต์มัดจำแผ่นไม้ / TERRA (ขั้นต่ำ 50% - 100%)
   const [slabDepositCustomBaht, setSlabDepositCustomBaht] = useState<string>('') // 💰 ยอดเงินมัดจำระบุเอง (บาท)
+  const [enableDeposit, setEnableDeposit] = useState<boolean>(false) // 💰 เปิดใช้มัดจำสำหรับบิลทั่วไป / TERRA
+  const [showCustomDepositInput, setShowCustomDepositInput] = useState<boolean>(false) // 💰 กางช่องปรับ % มัดจำเองสำหรับ TERRA
   const [includeWoodPermitFee, setIncludeWoodPermitFee] = useState<boolean>(true) // 📜 เลือกเก็บค่าใบกำกับไม้หรือไม่ (5,000 บาท)
   
   // ✨ State สำหรับโมดอลส่วนลดและคูปอง
@@ -538,6 +540,11 @@ export default function ManagerPOSPage() {
         } else {
           setShippingCost('')
         }
+        if (res.order.discount_snapshot?.is_deposit_order && !res.order.discount_snapshot?.is_slab_order) {
+          setEnableDeposit(true)
+        } else {
+          setEnableDeposit(false)
+        }
         if (res.order.discount_snapshot?.deposit_percent !== undefined && res.order.discount_snapshot?.deposit_percent !== null) {
           setSlabDepositPercent(String(res.order.discount_snapshot.deposit_percent))
         } else {
@@ -632,6 +639,32 @@ export default function ManagerPOSPage() {
     let resolvedLocation: number | 'ALL' = selectedLocation
     if (res.success && res.products && res.branches) {
       setProducts(res.products)
+      // ซิงค์สถานะ allow_ontop ของสินค้าที่ค้างในตะกร้า (localStorage) จากฐานข้อมูลล่าสุดทุกตัว (ไม่จำกัดเฉพาะหน้าแรก)
+      const savedCartRaw = typeof window !== 'undefined' ? localStorage.getItem('pos_cart') : null
+      let currentCartIds: number[] = []
+      if (savedCartRaw) {
+        try {
+          const parsed = JSON.parse(savedCartRaw)
+          if (Array.isArray(parsed)) {
+            currentCartIds = parsed.filter((i: any) => !i.isExternal && i.id).map((i: any) => Number(i.id))
+          }
+        } catch {}
+      }
+      if (currentCartIds.length > 0) {
+        getCartAllowOntopMap(currentCartIds).then(allowMap => {
+          setCart(prev => {
+            if (prev.length === 0) return prev
+            let changed = false
+            const next = prev.map(item => {
+              if (item.isExternal || allowMap[item.id] === undefined) return item
+              if (item.allow_ontop === allowMap[item.id]) return item
+              changed = true
+              return { ...item, allow_ontop: allowMap[item.id] }
+            })
+            return changed ? next : prev
+          })
+        }).catch(() => {})
+      }
       setTotalCount(res.totalCount || res.products.length)
       setHasMore(Boolean(res.hasMore))
       setCurrentPage(1)
@@ -1686,7 +1719,8 @@ export default function ManagerPOSPage() {
     : 50
   const hasCustomDepositBaht = slabDepositCustomBaht.trim() !== '' && !isNaN(Number(slabDepositCustomBaht))
   const rawCustomDepositBaht = hasCustomDepositBaht ? Number(slabDepositCustomBaht) : 0
-  const isDepositUnderMinimum = hasSlabInCart && (
+  const isDepositActive = hasSlabInCart || enableDeposit
+  const isDepositUnderMinimum = isDepositActive && (
     (hasCustomDepositBaht && rawCustomDepositBaht < minDeposit50Baht) ||
     (!hasCustomDepositBaht && !isNaN(rawDepPercent) && rawDepPercent < 50)
   )
@@ -1715,7 +1749,7 @@ export default function ManagerPOSPage() {
       return
     }
 
-    if (hasSlabInCart && slabDepositAmount > grandTotal) {
+    if (isDepositActive && slabDepositAmount > grandTotal) {
       toast.error("ยอดมัดจำต้องไม่เกินยอดรวมทั้งสิ้นครับ")
       return
     }
@@ -1865,9 +1899,10 @@ export default function ManagerPOSPage() {
         branchType: customerType === 'CORPORATE' ? branchType : undefined,
         branchCode: (customerType === 'CORPORATE' && branchType === 'BRANCH') ? branchCode.trim() : undefined,
         isSlabOrder: hasSlabInCart,
+        isDepositOrder: isDepositActive,
         woodPermitFee: woodPermitFee,
-        depositPercent: hasSlabInCart ? slabDisplayPercent : undefined,
-        depositAmount: hasSlabInCart ? slabDepositAmount : undefined,
+        depositPercent: isDepositActive ? slabDisplayPercent : undefined,
+        depositAmount: isDepositActive ? slabDepositAmount : undefined,
         items: cart.map(item => ({
           productId: item.id,
           qty: item.quantity,
@@ -1911,6 +1946,7 @@ export default function ManagerPOSPage() {
         setSpecialDiscountBaht('0')
         setSlabDepositPercent('50')
         setSlabDepositCustomBaht('')
+        setEnableDeposit(false)
         setIncludeWoodPermitFee(true)
         setCustomerType('INDIVIDUAL')
         setBranchType('HEAD_OFFICE')
@@ -3017,9 +3053,8 @@ export default function ManagerPOSPage() {
                 ))}
               </div>
             )}
-          </div>
 
-          <div className="p-4 bg-slate-50/60 border-t border-slate-100 flex flex-col justify-end shrink-0">
+          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-col">
             
             {/* ข้อมูลลูกค้าแบบย่อ (ดีไซน์มินิมอล) */}
             <div className="flex items-center justify-between py-2 border-b border-slate-200/60 text-xs">
@@ -3072,8 +3107,173 @@ export default function ManagerPOSPage() {
               </button>
             </div>
 
-            {/* แถบปุ่มส่วนลด & คูปอง (แตะเพื่อเปิด Modal ส่วนลด) */}
-            {Boolean(appliedCoupon) || totalSpecialDiscountAmount !== 0 ? (
+            {/* รูปแบบการชำระเงิน & โค้ดลด (สำหรับ TERRA / บิลทั่วไป) */}
+            {!hasSlabInCart && cart.length > 0 && (
+              <div className="my-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2 space-y-2">
+                <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEnableDeposit(false)
+                      setShowCustomDepositInput(false)
+                    }}
+                    className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      !enableDeposit
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    จ่ายเต็ม 100%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEnableDeposit(true)
+                      if (!slabDepositPercent) setSlabDepositPercent('50')
+                    }}
+                    className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      enableDeposit
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-800'
+                    }`}
+                  >
+                    มัดจำ 50%
+                  </button>
+                </div>
+
+                {/* ช่องกรอกโค้ดลด & ส่วนลดพิเศษ (ใช้ได้ทั้งจ่ายเต็ม 100% และมัดจำ 50%) */}
+                <div className="space-y-2 pt-0.5">
+                  {appliedCoupon ? (
+                    <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-xs">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Ticket className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <span className="font-mono font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-emerald-200 text-[10px]">
+                          {appliedCoupon.code}
+                        </span>
+                        <span className="font-bold text-emerald-700 truncate">
+                          -฿{couponDiscountAmount.toLocaleString()}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCoupon(null)
+                          setCouponInput('')
+                        }}
+                        className="p-0.5 text-slate-400 hover:text-red-500 cursor-pointer"
+                        title="เอาโค้ดลดออก"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex-1 flex items-center bg-white border border-slate-200 focus-within:border-slate-800 rounded-lg px-2.5 py-1.5">
+                        <Ticket className="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0" />
+                        <input
+                          type="text"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              handleApplyCoupon()
+                            }
+                          }}
+                          placeholder="กรอกโค้ดลด..."
+                          className="w-full text-xs font-bold text-slate-800 placeholder:font-normal placeholder:text-slate-400 outline-none bg-transparent"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyCoupon()}
+                        disabled={isValidatingCoupon || !couponInput.trim()}
+                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+                      >
+                        {isValidatingCoupon ? '...' : 'ใช้โค้ด'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[10px] px-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsDiscountModalOpen(true)}
+                      className="text-slate-500 hover:text-slate-800 font-semibold underline cursor-pointer"
+                    >
+                      {totalSpecialDiscountAmount !== 0
+                        ? `ส่วนลดพิเศษ: -฿${totalSpecialDiscountAmount.toLocaleString()} (แก้ไข)`
+                        : 'ส่วนลดพิเศษท้ายบิล'}
+                    </button>
+                    {enableDeposit && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomDepositInput(prev => !prev)}
+                        className="text-slate-500 hover:text-slate-800 font-semibold underline cursor-pointer"
+                      >
+                        {showCustomDepositInput ? 'ซ่อนตัวเลือก %' : `ปรับ % มัดจำ (${slabDisplayPercent}%)`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {enableDeposit && (
+                  <div className="space-y-2 pt-0.5">
+                    {showCustomDepositInput && (
+                      <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-200/80">
+                        <div className="flex items-center bg-white border border-slate-200 rounded-lg px-2 py-1">
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            step="any"
+                            value={hasCustomDepositBaht ? slabDisplayPercent : slabDepositPercent}
+                            onChange={(e) => {
+                              setSlabDepositCustomBaht('')
+                              setSlabDepositPercent(e.target.value)
+                            }}
+                            onBlur={() => {
+                              const val = Number(slabDepositPercent)
+                              if (isNaN(val) || val <= 0) setSlabDepositPercent('50')
+                              else if (val > 100) setSlabDepositPercent('100')
+                            }}
+                            className="w-full text-[11px] font-bold text-slate-800 outline-none bg-transparent"
+                          />
+                          <span className="text-[10px] text-slate-400 font-bold ml-1">%</span>
+                        </div>
+                        <div className="flex items-center bg-white border border-slate-200 rounded-lg px-2 py-1">
+                          <span className="text-[10px] text-slate-400 font-bold mr-1">฿</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={grandTotal}
+                            step="any"
+                            placeholder={minDeposit50Baht.toFixed(0)}
+                            value={slabDepositCustomBaht}
+                            onChange={(e) => setSlabDepositCustomBaht(e.target.value)}
+                            className="w-full text-[11px] font-bold text-slate-800 outline-none bg-transparent placeholder:text-slate-300"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-1.5 border-t border-slate-200/80 space-y-0.5 text-[11px]">
+                      <div className="flex justify-between font-bold text-slate-900">
+                        <span>มัดจำที่ต้องชำระ ({slabDisplayPercent}%)</span>
+                        <span>{deposit50Percent.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
+                      </div>
+                      <div className="flex justify-between text-slate-500 font-semibold">
+                        <span>คงเหลือจ่ายวันส่งมอบ</span>
+                        <span>{remaining50Percent.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* แถบปุ่มส่วนลด & คูปอง (สำหรับงานไม้ ZENSLABS) */}
+            {hasSlabInCart && (Boolean(appliedCoupon) || totalSpecialDiscountAmount !== 0 ? (
               <div 
                 onClick={() => setIsDiscountModalOpen(true)}
                 className="p-2.5 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 rounded-xl flex items-center justify-between cursor-pointer transition-colors my-2 text-xs"
@@ -3123,7 +3323,7 @@ export default function ManagerPOSPage() {
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </div>
               </div>
-            )}
+            ))}
 
             <div className="space-y-1.5 text-xs font-semibold text-slate-500 mb-4">
               <div className="flex justify-between"><span>ยอดรวมสินค้า</span><span>{totalOriginalPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span></div>
@@ -3194,15 +3394,27 @@ export default function ManagerPOSPage() {
               )}
               <div className="flex justify-between pt-1 border-t border-dashed border-slate-200"><span>ยอดก่อนภาษี (Subtotal)</span><span>{(grandTotal / 1.07).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span></div>
               <div className="flex justify-between"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><span>{(grandTotal - (grandTotal / 1.07)).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span></div>
-              <div className="flex justify-between text-xs font-bold text-slate-800 pt-3 mt-1 border-t border-dashed border-slate-200">
+            </div>
+          </div>
+          </div>
+
+          <div className="p-4 pt-3 bg-white border-t border-slate-100 shrink-0">
+            <div className="space-y-1.5 text-xs font-semibold text-slate-500 mb-3">
+              <div className="flex justify-between text-xs font-bold text-slate-800">
                 <span>ยอดสุทธิใบขาย (Grand Total)</span><span className="text-base text-slate-900 font-black">{grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
               </div>
+              {!hasSlabInCart && enableDeposit && cart.length > 0 && (
+                <div className="flex justify-between text-[11px] font-bold text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-2.5 py-1">
+                  <span>มัดจำ {slabDisplayPercent}%</span>
+                  <span>{deposit50Percent.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿ (คงเหลือ {remaining50Percent.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿)</span>
+                </div>
+              )}
               {hasSlabInCart && (
                 <div className="mt-3 p-3 bg-slate-100/80 border border-slate-200/90 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between pb-1.5 border-b border-slate-200">
                     <span className="text-[11px] font-black text-slate-800 flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5 text-slate-600" />
-                      <span>เงื่อนไขมัดจำงานไม้ ZENSLABS</span>
+                      <span>{hasSlabInCart ? 'เงื่อนไขมัดจำงานไม้ ZENSLABS' : 'เงื่อนไขมัดจำ (TERRA)'}</span>
                     </span>
                     <span className="text-[10px] bg-slate-800 text-white font-bold px-2 py-0.5 rounded-md">
                       มัดจำ {slabDisplayPercent}%
@@ -3296,7 +3508,7 @@ export default function ManagerPOSPage() {
                     </span>
                   </div>
                   <p className="text-[9px] text-slate-500 mt-0.5 font-medium leading-tight">
-                    * {includeWoodPermitFee ? 'รวมค่าใบกำกับไม้ ฿5,000.00 แล้ว' : 'ไม่คิดค่าใบกำกับไม้'} (ค่าเริ่มต้นมาตรฐาน 50% หรือปรับยอดมัดจำตามที่ตกลงกับลูกค้า)
+                    * {hasSlabInCart ? (includeWoodPermitFee ? 'รวมค่าใบกำกับไม้ ฿5,000.00 แล้ว ' : 'ไม่คิดค่าใบกำกับไม้ ') : ''}(ค่าเริ่มต้นมาตรฐาน 50% หรือปรับยอดมัดจำตามที่ตกลงกับลูกค้า)
                   </p>
                 </div>
               )}
