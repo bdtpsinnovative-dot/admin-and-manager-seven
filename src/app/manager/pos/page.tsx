@@ -4,8 +4,9 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { getPosData, getCartAllowOntopMap, getPosProductsPage, processCheckout, CheckoutPayload, getNearbyStock, getOrderForEdit, PosSetBundle, validatePosCoupon, updateProductPrice, getSlabsProducts, getFurnitureProducts } from '@/actions/pos'
 import { approveAndCutStock } from '@/actions/dispatch'
-import { FolderOpen, Store, Truck, Receipt, MapPin, Save, AlertTriangle, AlertCircle, Info, X, Plus, Minus, FileText, Trash2, Printer, RefreshCw, Clock, Menu, Sparkles, Ticket, SlidersHorizontal, Armchair, Tag, Edit3, Loader2, Layers, Package, Ruler, FileCheck, Calculator, User, Building2, Users, Percent, Check, ChevronRight, Search, Box, Camera, Lock, ShieldAlert } from 'lucide-react'
+import { FolderOpen, Store, Truck, Receipt, MapPin, Save, AlertTriangle, AlertCircle, Info, X, Plus, Minus, FileText, Trash2, Printer, RefreshCw, Clock, Menu, Sparkles, Ticket, SlidersHorizontal, Armchair, Tag, Edit3, Loader2, Layers, Package, Ruler, FileCheck, Calculator, User, Building2, Users, Percent, Check, ChevronRight, Search, Box, Camera, Lock, ShieldAlert, Eye } from 'lucide-react'
 import { toast } from 'sonner'
+import PrintDispatchDocument from '@/components/PrintDispatchDocument'
 import StorefrontFilterDrawer from '@/components/pos/StorefrontFilterDrawer'
 import StorefrontFilterBar from '@/components/pos/StorefrontFilterBar'
 import ExternalProductModal from '@/components/pos/ExternalProductModal'
@@ -224,6 +225,7 @@ export default function ManagerPOSPage() {
   const [submitting, setSubmitting] = useState(false)
   const [isConfirmingClear, setIsConfirmingClear] = useState(false)
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false)
+  const [isPreviewQuoteOpen, setIsPreviewQuoteOpen] = useState(false)
 
   const [saleMode, setSaleMode] = useState<'TAKE_AWAY' | 'DELIVERY'>('TAKE_AWAY')
 
@@ -3653,6 +3655,14 @@ export default function ManagerPOSPage() {
                 </div>
               )}
               <button
+                type="button"
+                onClick={() => setIsPreviewQuoteOpen(true)}
+                disabled={submitting || cart.length === 0}
+                className="w-full py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl font-bold text-xs transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Eye className="w-4 h-4 text-slate-500" /> ดูตัวอย่างใบเสนอราคา
+              </button>
+              <button
                 onClick={handlePreCheckout}
                 disabled={submitting || cart.length === 0}
                 className="w-full py-3.5 bg-[#1E293B] hover:bg-slate-800 text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-slate-200 disabled:opacity-40 disabled:shadow-none cursor-pointer flex items-center justify-center gap-1.5"
@@ -4225,6 +4235,143 @@ export default function ManagerPOSPage() {
           </div>
         </div>
       )}
+
+      {/* Modal ตัวอย่างใบเสนอราคา (ยังไม่บันทึกเข้าระบบ) */}
+      {isPreviewQuoteOpen && cart.length > 0 && (() => {
+        const previewQuoteData = {
+          order_code: 'PREVIEW-DRAFT',
+          status: 'PENDING',
+          created_at: new Date().toISOString(),
+          branch_id: myBranchId,
+          branches: branches.find(b => b.id === myBranchId) || null,
+          sale_mode: saleMode,
+          customer_type: customerType,
+          shipping_name: shippingName.trim() || 'ลูกค้าทั่วไป (ตัวอย่าง)',
+          shipping_phone: shippingPhone.trim() || '-',
+          shipping_address: saleMode === 'TAKE_AWAY'
+            ? `[รับหน้าร้าน] ${shippingAddress.trim() || '-'}`
+            : (shippingAddress.trim() || '-'),
+          company_name_th: companyNameTh.trim() || null,
+          company_name_en: companyNameEn.trim() || null,
+          company_address: companyAddress.trim() || null,
+          tax_id: taxId.trim() || null,
+          branch_type: customerType === 'CORPORATE' ? branchType : undefined,
+          branch_code: (customerType === 'CORPORATE' && branchType === 'BRANCH') ? branchCode.trim() : undefined,
+          subtotal: totalOriginalPrice,
+          discount_amount: totalDiscountAmount,
+          special_discount_percent: Number(specialDiscountPercent || 0),
+          special_discount_baht: Number(specialDiscountBaht || 0),
+          total_amount: grandTotal,
+          vat_amount: grandTotal - (grandTotal / 1.07),
+          is_deposit_order: isDepositActive,
+          deposit_percent: isDepositActive ? slabDisplayPercent : undefined,
+          deposit_amount: isDepositActive ? slabDepositAmount : undefined,
+          wood_permit_fee: woodPermitFee,
+          discount_snapshot: {
+            shipping_cost: deliveryFee,
+            shipping_waived: isShippingWaived,
+            special_discount: {
+              percent: Number(specialDiscountPercent || 0),
+              baht: Number(specialDiscountBaht || 0),
+            },
+            coupon: appliedCoupon
+              ? { code: appliedCoupon.code, discount_amount: couponDiscountAmount }
+              : null,
+            set_discount_amount: totalSetDiscountAmount,
+            is_slab_order: hasSlabInCart,
+            is_deposit_order: isDepositActive,
+            wood_permit_fee: woodPermitFee,
+            deposit_percent: isDepositActive ? slabDisplayPercent : undefined,
+            deposit_amount: isDepositActive ? slabDepositAmount : undefined,
+            item_discounts: cart
+              .filter(i => i.original_price > i.price)
+              .map(i => ({
+                product_id: i.id,
+                qty: i.quantity,
+                original_price: i.original_price,
+                price: i.price,
+                discount_amount_per_piece: i.original_price - i.price,
+              })),
+          },
+          order_items: cart.map(item => ({
+            product_id: item.id,
+            qty: item.quantity,
+            price_at_sale: item.price,
+            original_price: item.original_price,
+            discount_amount_per_piece: Math.max(0, item.original_price - item.price),
+            fulfill_branch_id: item.fulfill_branch_id,
+            fulfill_branch: {
+              id: item.fulfill_branch_id,
+              branch_name: item.fulfill_branch_name,
+            },
+            products: {
+              id: item.id,
+              name: item.name,
+              sku: item.sku,
+              price: item.original_price,
+              image_url: item.image_url,
+              specs: item.specs,
+              collection_groups: item.product_sup ? { product_sup: item.product_sup } : null,
+              stock: (item.stocks || []).map(s => ({ branch_id: s.branch_id, qty: s.qty })),
+            },
+          })),
+        }
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center p-3 sm:p-6">
+            <div className="bg-neutral-100 w-full max-w-5xl h-[92vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
+              {/* Header Bar */}
+              <div className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                    <Eye className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">ตัวอย่างใบเสนอราคา</h3>
+                    <p className="text-[11px] text-amber-700 font-medium">เอกสารร่างตัวอย่าง — ยังไม่ได้บันทึกเข้าระบบและยังไม่ตัดสต็อก</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPreviewQuoteOpen(false)
+                      handlePreCheckout()
+                    }}
+                    className="px-3.5 py-2 bg-[#1E293B] hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Save className="w-3.5 h-3.5" /> สร้างใบเสนอราคาจริง
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPreviewQuoteOpen(false)}
+                    className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
+                    aria-label="ปิดตัวอย่างใบเสนอราคา"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable A4 Preview Area with Diagonal Watermark */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center">
+                <div className="relative bg-white shadow-xl border border-slate-200 w-full max-w-[210mm] h-fit">
+                  <PrintDispatchDocument data={previewQuoteData} />
+
+                  {/* ลายน้ำคาดเฉียง "ตัวอย่าง" พร้อมเส้นขีดบน-ล่าง */}
+                  <div className="pointer-events-none select-none fixed sm:absolute inset-0 flex items-center justify-center overflow-hidden z-20">
+                    <div className="-rotate-[26deg] border-y-[5px] border-rose-600/35 px-16 py-3 bg-white/10">
+                      <span className="block text-6xl sm:text-8xl font-black tracking-[0.18em] text-rose-600/30 whitespace-nowrap">
+                        ตัวอย่าง
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Modal ยืนยันการสร้างใบเสนอราคา */}
       {isConfirmCheckoutOpen && (
