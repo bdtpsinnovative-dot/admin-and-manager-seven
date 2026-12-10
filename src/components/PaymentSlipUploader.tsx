@@ -18,11 +18,13 @@ export default function PaymentSlipUploader({
   orderCode,
   slot = 'deposit',
   label,
+  onChanged,
 }: {
   orderId: number
   orderCode: string
   slot?: 'deposit' | 'balance'
   label?: string
+  onChanged?: () => void
 }) {
   const slotQuery = slot === 'balance' ? '?slot=balance' : ''
   const slotAmpQuery = slot === 'balance' ? '&slot=balance' : ''
@@ -199,6 +201,7 @@ export default function PaymentSlipUploader({
       setHasExistingSlip(true)
       closeEditor()
       toast.success('แนบสลิปเรียบร้อยแล้ว')
+      onChanged?.()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'อัปโหลดสลิปไม่สำเร็จ')
     } finally {
@@ -217,6 +220,7 @@ export default function PaymentSlipUploader({
       setPreviewUrl(`/api/payment-slips/${orderId}?v=${Date.now()}${slotAmpQuery}`)
       setShowDeleteConfirm(false)
       toast.success('ลบสลิปเรียบร้อยแล้ว')
+      onChanged?.()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'ลบสลิปไม่สำเร็จ')
     } finally {

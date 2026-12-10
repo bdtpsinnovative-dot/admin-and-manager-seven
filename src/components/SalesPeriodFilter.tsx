@@ -51,18 +51,21 @@ export default function SalesPeriodFilter({
   const [tempStartDate, setTempStartDate] = useState<string>(activeConfig.startDate || "")
   const [tempEndDate, setTempEndDate] = useState<string>(activeConfig.endDate || "")
 
-  // Sync state เมื่อเปิด Popover
+  // Sync state เฉพาะตอนเปิด Popover ขึ้นมาใหม่ (ไม่ให้รีเซ็ตทับระหว่างกำลังกดเลือก)
   useEffect(() => {
     if (isOpen) {
       setSelectedField(filters.activeDateField)
       const cur = filters.activeDateField === "completedAt" ? filters.completedDate : filters.createdDate
-      setTempMode(cur.mode)
+      const tabMode: DateFilterConfig["mode"] =
+        cur.mode === "DAY" || cur.mode === "RANGE" ? cur.mode : "MONTH"
+      setTempMode(tabMode)
       setTempMonth(cur.month || getCurrentThaiMonthString())
       setTempDay(cur.day || getTodayThaiString())
       setTempStartDate(cur.startDate || "")
       setTempEndDate(cur.endDate || "")
     }
-  }, [isOpen, filters])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen])
 
   // คลิกข้างนอกเพื่อปิด
   useEffect(() => {
@@ -103,8 +106,12 @@ export default function SalesPeriodFilter({
     }
   }
 
-  // กดใช้งานตัวกรอง
-  const handleApply = (overridePatch?: Partial<DateFilterConfig>, overrideField?: "completedAt" | "createdAt") => {
+  // กดใช้งานตัวกรอง (เลือกได้ว่าจะปิด Popover เลยหรือไม่)
+  const handleApply = (
+    overridePatch?: Partial<DateFilterConfig>,
+    overrideField?: "completedAt" | "createdAt",
+    closeAfter = true
+  ) => {
     const targetField = overrideField || selectedField
     const configToSave: DateFilterConfig = {
       mode: overridePatch?.mode ?? tempMode,
@@ -139,7 +146,17 @@ export default function SalesPeriodFilter({
         }
       }
     })
-    setIsOpen(false)
+    if (closeAfter) setIsOpen(false)
+  }
+
+  // กดสลับฟิลด์วันที่แล้วกรองทันที (คง Popover เปิดไว้เผื่อเลือกเดือนต่อ)
+  const handleFieldChange = (field: "completedAt" | "createdAt") => {
+    setSelectedField(field)
+    handleApply(
+      { mode: activeConfig.mode === "ALL" || activeConfig.mode === "TODAY" || activeConfig.mode === "YESTERDAY" || activeConfig.mode === "LAST_7_DAYS" || activeConfig.mode === "LAST_MONTH" ? activeConfig.mode : tempMode },
+      field,
+      false
+    )
   }
 
   // เลือกพรีเซ็ตด่วน (กดปุ๊บ ใช้ปั๊บ)
@@ -181,8 +198,8 @@ export default function SalesPeriodFilter({
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setSelectedField("createdAt")}
-                className={`py-1.5 px-2 rounded-lg transition-all text-center flex items-center justify-center gap-1 ${
+                onClick={() => handleFieldChange("createdAt")}
+                className={`py-1.5 px-2 rounded-lg transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
                   selectedField === "createdAt"
                     ? "bg-white text-blue-700 shadow-xs font-black"
                     : "text-slate-500 hover:text-slate-800"
@@ -193,8 +210,8 @@ export default function SalesPeriodFilter({
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedField("completedAt")}
-                className={`py-1.5 px-2 rounded-lg transition-all text-center flex items-center justify-center gap-1 ${
+                onClick={() => handleFieldChange("completedAt")}
+                className={`py-1.5 px-2 rounded-lg transition-all text-center flex items-center justify-center gap-1 cursor-pointer ${
                   selectedField === "completedAt"
                     ? "bg-white text-emerald-700 shadow-xs font-black"
                     : "text-slate-500 hover:text-slate-800"
@@ -215,42 +232,66 @@ export default function SalesPeriodFilter({
               <button
                 type="button"
                 onClick={() => handleQuickPreset("MONTH")}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors"
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                  activeConfig.mode === "MONTH" && activeConfig.month === getCurrentThaiMonthString()
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
+                }`}
               >
                 เดือนนี้
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickPreset("TODAY")}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                  activeConfig.mode === "TODAY"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
+                }`}
               >
                 วันนี้
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickPreset("YESTERDAY")}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                  activeConfig.mode === "YESTERDAY"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
+                }`}
               >
                 เมื่อวาน
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickPreset("LAST_7_DAYS")}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                  activeConfig.mode === "LAST_7_DAYS"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
+                }`}
               >
                 7 วัน
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickPreset("LAST_MONTH")}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                  activeConfig.mode === "LAST_MONTH"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
+                }`}
               >
                 เดือนก่อน
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickPreset("ALL")}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                  activeConfig.mode === "ALL"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 border-transparent"
+                }`}
               >
                 ทั้งหมด
               </button>
@@ -301,8 +342,12 @@ export default function SalesPeriodFilter({
                 <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-1.5">
                   <button
                     type="button"
-                    onClick={() => setTempMonth((m) => prevMonth(m))}
-                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700"
+                    onClick={() => {
+                      const next = prevMonth(tempMonth)
+                      setTempMonth(next)
+                      handleApply({ mode: "MONTH", month: next }, selectedField, false)
+                    }}
+                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700 cursor-pointer"
                     title="เดือนก่อนหน้า"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -312,8 +357,12 @@ export default function SalesPeriodFilter({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setTempMonth((m) => nextMonth(m))}
-                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700"
+                    onClick={() => {
+                      const next = nextMonth(tempMonth)
+                      setTempMonth(next)
+                      handleApply({ mode: "MONTH", month: next }, selectedField, false)
+                    }}
+                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700 cursor-pointer"
                     title="เดือนถัดไป"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -322,13 +371,17 @@ export default function SalesPeriodFilter({
                 <div className="grid grid-cols-4 gap-1 pt-1">
                   {THAI_MONTHS.map((m) => {
                     const year = tempMonth.split("-")[0] || String(new Date().getFullYear())
-                    const isSelected = tempMonth === `${year}-${m.key}`
+                    const targetYm = `${year}-${m.key}`
+                    const isSelected = tempMonth === targetYm
                     return (
                       <button
                         key={m.key}
                         type="button"
-                        onClick={() => setTempMonth(`${year}-${m.key}`)}
-                        className={`py-1.5 text-[11px] font-bold rounded-lg transition-colors ${
+                        onClick={() => {
+                          setTempMonth(targetYm)
+                          handleApply({ mode: "MONTH", month: targetYm }, selectedField, false)
+                        }}
+                        className={`py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
                           isSelected
                             ? "bg-blue-600 text-white shadow-xs"
                             : "bg-slate-50 hover:bg-slate-100 text-slate-700"
@@ -348,8 +401,12 @@ export default function SalesPeriodFilter({
                 <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-1.5">
                   <button
                     type="button"
-                    onClick={() => setTempDay((d) => prevDay(d))}
-                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700"
+                    onClick={() => {
+                      const next = prevDay(tempDay)
+                      setTempDay(next)
+                      handleApply({ mode: "DAY", day: next }, selectedField, false)
+                    }}
+                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700 cursor-pointer"
                     title="วันก่อนหน้า"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -359,8 +416,12 @@ export default function SalesPeriodFilter({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setTempDay((d) => nextDay(d))}
-                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700"
+                    onClick={() => {
+                      const next = nextDay(tempDay)
+                      setTempDay(next)
+                      handleApply({ mode: "DAY", day: next }, selectedField, false)
+                    }}
+                    className="p-1 rounded-lg hover:bg-slate-200 text-slate-700 cursor-pointer"
                     title="วันถัดไป"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -369,7 +430,11 @@ export default function SalesPeriodFilter({
                 <input
                   type="date"
                   value={tempDay}
-                  onChange={(e) => setTempDay(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setTempDay(val)
+                    if (val) handleApply({ mode: "DAY", day: val }, selectedField, false)
+                  }}
                   className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
                 />
               </div>

@@ -306,12 +306,18 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
           
           <p className={`mt-1 text-[8.5px] font-bold uppercase tracking-widest
             ${data.status === 'COMPLETED' ? 'text-emerald-600' : 
-              data.status === 'PROCESSING' ? 'text-blue-600' :
+              data.status === 'PROCESSING'
+                ? (hasDepositDoc && remainingBalance > 0 && !data.discount_snapshot?.balance_paid ? 'text-amber-600' : 'text-blue-600') :
               data.status === 'CANCELLED' ? 'text-red-600' :
               'text-neutral-500'}`}
           >
             {data.status === 'COMPLETED' ? 'COMPLETED / DELIVERED' :
-             data.status === 'PROCESSING' ? 'PAID / PROCESSING' :
+             data.status === 'PROCESSING'
+               ? (hasDepositDoc && remainingBalance > 0 && !data.discount_snapshot?.balance_paid
+                   ? 'DEPOSIT PAID / STOCK RESERVED'
+                   : hasDepositDoc
+                   ? 'PAID IN FULL / PROCESSING'
+                   : 'PAID / PROCESSING') :
              data.status === 'CANCELLED' ? 'CANCELLED' :
              'PENDING PAYMENT'}
           </p>

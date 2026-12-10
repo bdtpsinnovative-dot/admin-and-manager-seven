@@ -92,6 +92,11 @@ export interface DashboardOrder {
   isDropShip?: boolean
   dropShipAmount?: number
   dropShipBranchNames?: string[]
+  isDeposit?: boolean
+  depositAmount?: number
+  remainingBalance?: number
+  depositPaid?: boolean
+  balancePaid?: boolean
 }
 
 export interface DashboardShippingSummary {
@@ -1117,11 +1122,21 @@ export async function getDashboardData(
 
         if (recentOrders.length < 200) {
           let snapCompletedAt: string | null = null
+          let isDeposit = false
+          let depositAmount = 0
+          let remainingBalance = 0
+          let depositPaid = false
+          let balancePaid = false
           if (order.discount_snapshot) {
             const snap = typeof order.discount_snapshot === "string"
               ? (() => { try { return JSON.parse(order.discount_snapshot) } catch { return {} } })()
               : order.discount_snapshot
             snapCompletedAt = snap?.completed_at || null
+            depositAmount = Number(snap?.deposit_amount || 0)
+            isDeposit = Boolean(snap?.is_deposit_order || snap?.is_slab_order || snap?.is_deposit) || depositAmount > 0
+            remainingBalance = isDeposit ? Number(snap?.remaining_balance ?? Math.max(0, effNet - depositAmount)) : 0
+            depositPaid = isDeposit && (Boolean(snap?.deposit_paid) || status === "PROCESSING" || status === "COMPLETED")
+            balancePaid = Boolean(snap?.balance_paid) || status === "COMPLETED"
           }
           const isPaid = status === "COMPLETED" || status === "PROCESSING"
           const completedAt = snapCompletedAt || (isPaid ? order.created_at : null)
@@ -1145,6 +1160,11 @@ export async function getDashboardData(
             isDropShip: effDropShip > 0,
             dropShipAmount: effDropShip,
             dropShipBranchNames: orderRemoteBranchNames,
+            isDeposit,
+            depositAmount,
+            remainingBalance,
+            depositPaid,
+            balancePaid,
           })
         }
       }

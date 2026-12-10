@@ -3,11 +3,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { getPosData, getCartAllowOntopMap, getPosProductsPage, processCheckout, CheckoutPayload, getNearbyStock, getOrderForEdit, PosSetBundle, validatePosCoupon, updateProductPrice, getSlabsProducts, getFurnitureProducts } from '@/actions/pos'
+import { approveAndCutStock } from '@/actions/dispatch'
 import { FolderOpen, Store, Truck, Receipt, MapPin, Save, AlertTriangle, AlertCircle, Info, X, Plus, Minus, FileText, Trash2, Printer, RefreshCw, Clock, Menu, Sparkles, Ticket, SlidersHorizontal, Armchair, Tag, Edit3, Loader2, Layers, Package, Ruler, FileCheck, Calculator, User, Building2, Users, Percent, Check, ChevronRight, Search, Box, Camera, Lock, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import StorefrontFilterDrawer from '@/components/pos/StorefrontFilterDrawer'
 import StorefrontFilterBar from '@/components/pos/StorefrontFilterBar'
 import ExternalProductModal from '@/components/pos/ExternalProductModal'
+import PaymentSlipUploader from '@/components/PaymentSlipUploader'
 import {
   ENABLE_SPECIAL_DISCOUNT_TIER_LOCK,
   getMaxSpecialDiscountPercent,
@@ -212,6 +214,7 @@ export default function ManagerPOSPage() {
   const [slabDepositPercent, setSlabDepositPercent] = useState<string>('50') // 💰 เปอร์เซ็นต์มัดจำแผ่นไม้ / TERRA (ขั้นต่ำ 50% - 100%)
   const [slabDepositCustomBaht, setSlabDepositCustomBaht] = useState<string>('') // 💰 ยอดเงินมัดจำระบุเอง (บาท)
   const [enableDeposit, setEnableDeposit] = useState<boolean>(false) // 💰 เปิดใช้มัดจำสำหรับบิลทั่วไป / TERRA
+  const [depositPaidNow, setDepositPaidNow] = useState<boolean>(false) // 💰 รับเงินมัดจำแล้ว & ตัดสต็อกทันทีตั้งแต่หน้า POS
   const [showCustomDepositInput, setShowCustomDepositInput] = useState<boolean>(false) // 💰 กางช่องปรับ % มัดจำเองสำหรับ TERRA
   const [includeWoodPermitFee, setIncludeWoodPermitFee] = useState<boolean>(true) // 📜 เลือกเก็บค่าใบกำกับไม้หรือไม่ (5,000 บาท)
   
@@ -231,6 +234,15 @@ export default function ManagerPOSPage() {
   // ✨ State สำหรับ Modal ยืนยันและการพิมพ์
   const [isConfirmCheckoutOpen, setIsConfirmCheckoutOpen] = useState(false)
   const [successPrintUrl, setSuccessPrintUrl] = useState<string | null>(null)
+  const [successOrderInfo, setSuccessOrderInfo] = useState<{
+    orderId: number
+    orderCode: string
+    isDeposit: boolean
+    depositAmount?: number
+    remainingBalance?: number
+    depositCutDone?: boolean
+  } | null>(null)
+  const [cuttingDepositInModal, setCuttingDepositInModal] = useState(false)
   
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
@@ -545,6 +557,7 @@ export default function ManagerPOSPage() {
         } else {
           setEnableDeposit(false)
         }
+        setDepositPaidNow(false)
         if (res.order.discount_snapshot?.deposit_percent !== undefined && res.order.discount_snapshot?.deposit_percent !== null) {
           setSlabDepositPercent(String(res.order.discount_snapshot.deposit_percent))
         } else {
@@ -1926,10 +1939,33 @@ export default function ManagerPOSPage() {
           ? `/sale/print/dispatch/${result.orderCode}?embed=true`
           : `/manager/print/dispatch/${result.orderCode}?embed=true`
 
-        toast.success(`ออกใบขายสำเร็จ! รหัสบิล: ${result.orderCode}`)
+        let depositCutDone = false
+        if (isDepositActive && depositPaidNow && result.orderId && result.orderCode) {
+          const cutRes = await approveAndCutStock(result.orderId, result.orderCode, [])
+          if (cutRes.success) {
+            depositCutDone = true
+            toast.success(`รับมัดจำ & ตัดสต็อกสำเร็จ! รหัสบิล: ${result.orderCode}`)
+          } else {
+            toast.warning(`สร้างบิล ${result.orderCode} แล้ว แต่ยังไม่ได้ตัดสต็อก: ${cutRes.error || 'กรุณาตรวจสอบในหน้าจัดส่ง'}`)
+          }
+        } else {
+          toast.success(`ออกใบขายสำเร็จ! รหัสบิล: ${result.orderCode}`)
+        }
         
-        // เด้ง Modal พิมพ์บิลแทนการเปิดแท็บใหม่
+        // เด้ง Modal พิมพ์บิลแทนการเปิดแท็บใหม่ + แนบสลิปได้ทันที (ไม่บังคับ)
         setSuccessPrintUrl(printUrl)
+        if (result.orderId && result.orderCode) {
+          setSuccessOrderInfo({
+            orderId: result.orderId,
+            orderCode: result.orderCode,
+            isDeposit: isDepositActive,
+            depositAmount: slabDepositAmount,
+            remainingBalance: remaining50Percent,
+            depositCutDone,
+          })
+        } else {
+          setSuccessOrderInfo(null)
+        }
         setCart([])
         setAppliedCoupon(null)
         setCouponInput('')
@@ -1947,6 +1983,7 @@ export default function ManagerPOSPage() {
         setSlabDepositPercent('50')
         setSlabDepositCustomBaht('')
         setEnableDeposit(false)
+        setDepositPaidNow(false)
         setIncludeWoodPermitFee(true)
         setCustomerType('INDIVIDUAL')
         setBranchType('HEAD_OFFICE')
@@ -3512,6 +3549,48 @@ export default function ManagerPOSPage() {
                   </p>
                 </div>
               )}
+
+              {/* 💰 ตัวเลือกสถานะรับเงินมัดจำ & เตือนตัดสต็อกทันที */}
+              {isDepositActive && cart.length > 0 && (
+                <div className="mt-2.5 p-2.5 bg-white border border-slate-200 rounded-xl space-y-2">
+                  <div className="text-[10px] font-black text-slate-700 flex items-center justify-between">
+                    <span>สถานะการรับเงินมัดจำ</span>
+                    <span className="text-[9px] font-semibold text-slate-400">ตัดได้ทั้งหน้านี้และหน้าจัดส่ง</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDepositPaidNow(false)}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all cursor-pointer text-center ${
+                        !depositPaidNow
+                          ? 'bg-amber-50 text-amber-800 border-amber-300 shadow-2xs'
+                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      ⏳ ยังไม่รับมัดจำ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDepositPaidNow(true)}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all cursor-pointer text-center ${
+                        depositPaidNow
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700'
+                      }`}
+                    >
+                      ✅ รับมัดจำแล้ว (ตัดสต็อก)
+                    </button>
+                  </div>
+                  {depositPaidNow && (
+                    <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] text-emerald-900 font-semibold flex items-start gap-1.5 leading-snug">
+                      <AlertTriangle className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>
+                        ระบบจะบันทึกว่ารับเงินมัดจำ ฿{deposit50Percent.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} แล้ว และ<strong>ตัดสต็อกสินค้าทันที</strong>ที่กดสร้างบิล (ยอดค้างรับ ฿{remaining50Percent.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* ปุ่มสร้างใบเสนอราคา */}
@@ -4207,13 +4286,67 @@ export default function ManagerPOSPage() {
                   <Printer className="w-3.5 h-3.5" /> สั่งพิมพ์
                 </button>
                 <button 
-                  onClick={() => setSuccessPrintUrl(null)} 
+                  onClick={() => { setSuccessPrintUrl(null); setSuccessOrderInfo(null) }} 
                   className="text-slate-400 hover:text-red-500 font-bold bg-white w-8 h-8 rounded-lg flex items-center justify-center shadow-2xs border border-slate-200 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
+            {successOrderInfo && (
+              <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70 space-y-2.5">
+                {successOrderInfo.isDeposit ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {successOrderInfo.depositCutDone ? (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          <span>รับมัดจำ &amp; ตัดสต็อกเรียบร้อยแล้ว (รอรับยอดคงเหลือ ฿{Number(successOrderInfo.remainingBalance || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} ในหน้าจัดส่ง)</span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-amber-600" />
+                            <span>บิลมัดจำ (฿{Number(successOrderInfo.depositAmount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}) ยังไม่ได้ตัดสต็อก</span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={cuttingDepositInModal}
+                            onClick={async () => {
+                              if (!window.confirm('ยืนยันได้รับเงินมัดจำแล้วใช่หรือไม่? ระบบจะทำการตัดสต็อกสินค้าทันที')) return
+                              setCuttingDepositInModal(true)
+                              try {
+                                const res = await approveAndCutStock(successOrderInfo.orderId, successOrderInfo.orderCode, [])
+                                if (res.success) {
+                                  toast.success(`รับมัดจำ & ตัดสต็อกสำเร็จ! (${successOrderInfo.orderCode})`)
+                                  setSuccessOrderInfo(prev => prev ? { ...prev, depositCutDone: true } : null)
+                                  const iframe = document.getElementById('print-iframe') as HTMLIFrameElement | null
+                                  iframe?.contentWindow?.location.reload()
+                                } else {
+                                  toast.error(res.error || 'ตัดสต็อกไม่สำเร็จ')
+                                }
+                              } finally {
+                                setCuttingDepositInModal(false)
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                          >
+                            {cuttingDepositInModal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                            <span>ยืนยันรับเงินมัดจำแล้ว &amp; ตัดสต็อกทันที</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <PaymentSlipUploader orderId={successOrderInfo.orderId} orderCode={successOrderInfo.orderCode} slot="deposit" label="สลิปมัดจำ (ไม่บังคับ)" />
+                      <PaymentSlipUploader orderId={successOrderInfo.orderId} orderCode={successOrderInfo.orderCode} slot="balance" label="สลิปยอดคงเหลือ (ไม่บังคับ)" />
+                    </div>
+                  </>
+                ) : (
+                  <PaymentSlipUploader orderId={successOrderInfo.orderId} orderCode={successOrderInfo.orderCode} label="แนบสลิปโอนเงิน (ไม่บังคับ)" />
+                )}
+              </div>
+            )}
             <div className="flex-1 w-full bg-slate-200 overflow-hidden relative">
               <iframe 
                 id="print-iframe"

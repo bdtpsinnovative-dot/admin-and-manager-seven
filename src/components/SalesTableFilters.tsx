@@ -55,7 +55,7 @@ export interface SalesFilters {
   saleName: 'ALL' | string
   hasDiscount: 'ALL' | 'YES' | 'NO'
   dropShip: 'ALL' | 'HAS_DROPSHIP' | 'NO_DROPSHIP'
-  status: 'ALL' | 'COMPLETED' | 'PENDING' | 'CANCELLED'
+  status: 'ALL' | 'COMPLETED' | 'DEPOSIT_PAID' | 'PENDING' | 'CANCELLED'
 
   // Amounts
   minSubtotal: string
@@ -242,6 +242,25 @@ export function matchDate(dateStr: string | null | undefined, config: DateFilter
   }
 }
 
+export function isDepositPaidWaitingBalance(order: any): boolean {
+  if (!order || order.status !== 'PROCESSING') return false
+  let snap: any = order.discountSnapshot
+  if (typeof snap === 'string') {
+    try {
+      snap = JSON.parse(snap)
+    } catch {
+      snap = {}
+    }
+  }
+  const safeSnap = snap && typeof snap === 'object' ? snap : {}
+  const depAmt = Number(safeSnap.deposit_amount || 0)
+  const isDep = Boolean(safeSnap.is_deposit_order || safeSnap.is_slab_order || safeSnap.is_deposit) || depAmt > 0
+  if (!isDep) return false
+  const remBal = Number(safeSnap.remaining_balance ?? Math.max(0, Number(order.totalAmount || 0) - depAmt))
+  const balPaid = Boolean(safeSnap.balance_paid) || remBal <= 0
+  return remBal > 0 && !balPaid
+}
+
 export function filterSalesOrder(order: any, filters: SalesFilters): boolean {
   // Brand filter (TERRA, ZENSLAB, EMBER_ASH)
   if (filters.brand && filters.brand !== 'ALL') {
@@ -291,6 +310,8 @@ export function filterSalesOrder(order: any, filters: SalesFilters): boolean {
   if (filters.status !== 'ALL') {
     if (filters.status === 'COMPLETED') {
       if (order.status !== 'COMPLETED' && order.status !== 'PROCESSING') return false
+    } else if (filters.status === 'DEPOSIT_PAID') {
+      if (!isDepositPaidWaitingBalance(order)) return false
     } else if (order.status !== filters.status) {
       return false
     }
@@ -813,6 +834,7 @@ export function ActiveFilterBadges({
   if (filters.status !== 'ALL') {
     const statusMap: Record<string, string> = {
       COMPLETED: 'ขายสำเร็จ',
+      DEPOSIT_PAID: 'มัดจำแล้ว',
       PENDING: 'ยังไม่คิดเงิน',
       CANCELLED: 'ยกเลิกแล้ว',
     }
@@ -1094,12 +1116,19 @@ export function ColumnFilterPopover({
       // 3) วันที่ขายจริง (ปิดบิล)
       case 'completedDate': {
         const target = columnKey === 'completedDate' ? 'completedDate' : 'createdDate'
+        const otherTarget = columnKey === 'completedDate' ? 'createdDate' : 'completedDate'
+        const targetField = columnKey === 'completedDate' ? 'completedAt' : 'createdAt'
         const dateConfig = filters[target]
         const updateDate = (patch: Partial<DateFilterConfig>) => {
-          onChange(p => ({
-            ...p,
-            [target]: { ...p[target], ...patch },
-          }))
+          onChange(p => {
+            const nextTarget = { ...p[target], ...patch }
+            return {
+              ...p,
+              activeDateField: nextTarget.mode === 'ALL' ? p.activeDateField : targetField,
+              [target]: nextTarget,
+              ...(nextTarget.mode !== 'ALL' ? { [otherTarget]: { ...p[otherTarget], mode: 'ALL' as const } } : {}),
+            }
+          })
         }
 
         return (
@@ -1328,6 +1357,7 @@ export function ColumnFilterPopover({
               {[
                 { value: 'ALL', label: 'ทั้งหมดทุกสถานะ' },
                 { value: 'COMPLETED', label: 'ขายสำเร็จแล้ว' },
+                { value: 'DEPOSIT_PAID', label: 'มัดจำแล้ว (ตัดสต็อก / รอยอดคงเหลือ)' },
                 { value: 'PENDING', label: 'ยังไม่คิดเงิน / รอจัดส่ง' },
                 { value: 'CANCELLED', label: 'ยกเลิกแล้ว' },
               ].map(opt => (

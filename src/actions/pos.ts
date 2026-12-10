@@ -1388,6 +1388,7 @@ export interface CheckoutPayload {
 export interface CheckoutResult {
   success: boolean;
   orderCode?: string;
+  orderId?: number;
   error?: string;
   outOfStockProductIds?: string[];
 }
@@ -1483,7 +1484,7 @@ export async function processCheckout(payload: CheckoutPayload): Promise<Checkou
       customer_type: payload.customerType || ((payload.companyNameTh || payload.companyNameEn || payload.taxId) ? 'CORPORATE' : 'INDIVIDUAL'),
       branch_type: payload.branchType || 'HEAD_OFFICE',
       branch_code: payload.branchCode || null,
-      paid_at: new Date().toISOString(),
+      // ไม่ใส่ paid_at ตอนเปิด/แก้ไขบิล PENDING (จะไปบันทึกเมื่อกดอนุมัติรับเงินจริงใน dispatch.ts)
       special_discount: {
         percent: payload.specialDiscountPercent || 0,
         baht: payload.specialDiscountBaht || 0
@@ -1756,7 +1757,7 @@ export async function processCheckout(payload: CheckoutPayload): Promise<Checkou
     // ✨ เคลียร์แคชเพื่อให้รอบต่อไปดึงข้อมูลสต็อกใหม่ล่าสุด
     posCache = null
 
-    return { success: true, orderCode }
+    return { success: true, orderCode, orderId: order.id }
   } catch (error: any) {
     return { success: false, error: error.message }
   }

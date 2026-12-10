@@ -54,6 +54,22 @@ const statusBadge = (order: DashboardOrder) => {
     )
   }
   if (order.status === "PROCESSING") {
+    if (order.isDeposit && (order.remainingBalance || 0) > 0 && !order.balancePaid) {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+          <Clock className="w-3 h-3 text-amber-600" />
+          มัดจำแล้ว (ค้าง ฿{Number(order.remainingBalance || 0).toLocaleString("th-TH")})
+        </span>
+      )
+    }
+    if (order.isDeposit && order.balancePaid) {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          ชำระครบ (รอส่ง)
+        </span>
+      )
+    }
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700">
         <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
@@ -65,7 +81,7 @@ const statusBadge = (order: DashboardOrder) => {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700">
         <Clock className="w-3 h-3 text-amber-600" />
-        รอคิดเงิน
+        {order.isDeposit ? "บิลมัดจำ (รอรับยอด)" : "รอคิดเงิน"}
       </span>
     )
   }

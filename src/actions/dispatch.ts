@@ -6,6 +6,18 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { clearPosCache } from '@/actions/pos'
 
+function getDepositMeta(snap: any) {
+  const isDeposit = Boolean(
+    snap?.is_deposit_order ||
+    snap?.is_slab_order ||
+    (Number(snap?.deposit_amount || 0) > 0 && Number(snap?.remaining_balance || 0) > 0)
+  )
+  const depositAmount = Number(snap?.deposit_amount || 0)
+  const remainingBalance = Number(snap?.remaining_balance || 0)
+  const balancePaid = Boolean(snap?.balance_paid) || (isDeposit && remainingBalance <= 0 && Boolean(snap?.deposit_paid || snap?.approved_at))
+  return { isDeposit, depositAmount, remainingBalance, balancePaid }
+}
+
 export async function getGroupedDispatches(targetBranchId?: number | 'ALL', targetUserId?: string | 'ALL') {
   const cookieStore = await cookies()
   const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
@@ -288,8 +300,19 @@ export async function markOrderItemsShipped(orderId: number, itemIds: number[], 
 
   const { data: profile } = await supabase.from('profiles').select('role, full_name').eq('user_id', user.id).maybeSingle()
   const staffRole = profile?.role || 'sale'
-  const staffName = profile?.full_name || (staffRole === 'admin' ? 'Admin' : 'เจ้าหน้าที่')
-  
+  const staffName = profile?.full_name || (staffRole === 'admin' ? 'Admin' : 'พนักงานขาย')
+
+  const { data: orderForShip } = await supabase
+    .from('orders')
+    .select('status, discount_snapshot')
+    .eq('id', orderId)
+    .single()
+
+  const { isDeposit, remainingBalance, balancePaid } = getDepositMeta(orderForShip?.discount_snapshot)
+  if (isDeposit && remainingBalance > 0 && !balancePaid) {
+    return { success: false, error: "บิลนี้ยังค้างชำระยอดคงเหลือ กรุณากดยืนยันรับยอดคงเหลือให้ครบก่อนส่งมอบ/ปิดงาน" }
+  }
+
   const { error: itemsError } = await supabase
     .from('order_items')
     .update({ item_status: 'DELIVERED' })
@@ -447,6 +470,8 @@ export async function approveAndCutStock(
 
     const outOfStockSnapshot = (order?.discount_snapshot?.out_of_stock_products || []).map(String)
     const isPreOrderBill = Boolean(order?.discount_snapshot?.is_preorder)
+    const { isDeposit, depositAmount, remainingBalance } = getDepositMeta(order.discount_snapshot)
+    const hasUnpaidBalance = isDeposit && remainingBalance > 0
 
     // ดึงรายการสินค้าทั้งหมดของบิลนี้จากฐานข้อมูล เพื่อให้ตัดสต็อกครบทุกสาขา (กรณีเป็นบิลขายข้ามสาขา)
     const { data: dbOrderItems } = await supabase
@@ -608,9 +633,13 @@ export async function approveAndCutStock(
           .eq('id', currentStock.id)
       }
 
-      const movementNote = isPreOrderCut
-        ? `ชำระเงินใบขาย (พรีออเดอร์/สต็อกติดลบ บิล: ${finalOrderCode} โดย ${staffName} [${staffRole}])`
-        : `ชำระเงินและอนุมัติใบขาย (บิล: ${finalOrderCode} โดย ${staffName} [${staffRole}])`;
+      const movementNote = hasUnpaidBalance
+        ? (isPreOrderCut
+            ? `รับเงินมัดจำ ฿${depositAmount.toLocaleString('th-TH')} (พรีออเดอร์/สต็อกติดลบ บิล: ${finalOrderCode} โดย ${staffName} [${staffRole}])`
+            : `รับเงินมัดจำ ฿${depositAmount.toLocaleString('th-TH')} และตัดสต็อก (บิล: ${finalOrderCode} โดย ${staffName} [${staffRole}])`)
+        : (isPreOrderCut
+            ? `ชำระเงินใบขาย (พรีออเดอร์/สต็อกติดลบ บิล: ${finalOrderCode} โดย ${staffName} [${staffRole}])`
+            : `ชำระเงินและอนุมัติใบขาย (บิล: ${finalOrderCode} โดย ${staffName} [${staffRole}])`);
 
       await supabase.from('stock_movements').insert({
         product_id_bigint: productId, 
@@ -625,24 +654,35 @@ export async function approveAndCutStock(
     }
 
     const isStorefrontTakeaway = order.shipping_address?.startsWith('[รับหน้าร้าน]')
+    const shouldAutoComplete = isStorefrontTakeaway && !hasUnpaidBalance
+    const nowIso = new Date().toISOString()
 
     const updatedSnap = {
       ...(order.discount_snapshot || {}),
-      paid_at: (order.discount_snapshot as any)?.paid_at || new Date().toISOString(),
-      approved_at: new Date().toISOString(),
+      paid_at: (order.discount_snapshot as any)?.paid_at || nowIso,
+      approved_at: nowIso,
       approved_by_id: user.id,
       approved_by_name: staffName,
       approved_by_role: staffRole,
-      completed_at: isStorefrontTakeaway ? new Date().toISOString() : ((order.discount_snapshot as any)?.completed_at || null),
-      delivered_at: isStorefrontTakeaway ? new Date().toISOString() : null,
+      ...(isDeposit ? {
+        deposit_paid: true,
+        deposit_paid_at: nowIso,
+        deposit_paid_by_id: user.id,
+        deposit_paid_by_name: staffName,
+        deposit_paid_by_role: staffRole,
+        balance_paid: !hasUnpaidBalance,
+        ...(!hasUnpaidBalance ? { balance_paid_at: nowIso } : {}),
+      } : {}),
+      completed_at: shouldAutoComplete ? nowIso : ((order.discount_snapshot as any)?.completed_at || null),
+      delivered_at: shouldAutoComplete ? nowIso : null,
       completed_by_id: user.id,
-      completed_by_name: isStorefrontTakeaway ? staffName : null,
-      completed_by_role: isStorefrontTakeaway ? staffRole : null,
-      delivered_by_name: isStorefrontTakeaway ? staffName : null,
-      delivered_by_role: isStorefrontTakeaway ? staffRole : null,
+      completed_by_name: shouldAutoComplete ? staffName : null,
+      completed_by_role: shouldAutoComplete ? staffRole : null,
+      delivered_by_name: shouldAutoComplete ? staffName : null,
+      delivered_by_role: shouldAutoComplete ? staffRole : null,
     }
 
-    if (isStorefrontTakeaway) {
+    if (shouldAutoComplete) {
       await supabase.from('orders').update({ 
         status: 'COMPLETED',
         discount_snapshot: updatedSnap
@@ -917,6 +957,79 @@ export async function updateOrderCustomerInfo(orderId: number, data: {
       .eq('id', orderId)
 
     if (error) throw error
+
+    revalidatePath('/sale/sales-history')
+    revalidatePath('/sale/vanguard-dispatch')
+    revalidatePath('/manager/sales-history')
+    revalidatePath('/manager/vanguard-dispatch')
+    revalidatePath('/vanguard-dispatch')
+    revalidatePath('/sales-history')
+
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error.message }
+  }
+}
+
+export async function confirmRemainingBalance(orderId: number, orderCode: string) {
+  const cookieStore = await cookies()
+  const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
+    cookies: { getAll() { return cookieStore.getAll() } }
+  })
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { success: false, error: "Unauthorized" }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, full_name, branch_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  const isAdmin = profile?.role === 'admin'
+  const staffRole = profile?.role || 'sale'
+  const staffName = profile?.full_name || (isAdmin ? 'Admin' : 'พนักงานขาย')
+
+  try {
+    const { data: order, error: fetchErr } = await supabase
+      .from('orders')
+      .select('id, user_id, branch_id, status, discount_snapshot')
+      .eq('id', orderId)
+      .single()
+
+    if (fetchErr || !order) {
+      return { success: false, error: "ไม่พบข้อมูลออเดอร์นี้ในระบบ" }
+    }
+
+    if (!isAdmin && order.user_id !== user.id && Number(order.branch_id) !== Number(profile?.branch_id)) {
+      return { success: false, error: "ไม่มีสิทธิ์ยืนยันยอดคงเหลือสำหรับบิลนี้" }
+    }
+
+    if (order.status === 'PENDING') {
+      return { success: false, error: "กรุณากดยืนยันรับเงินมัดจำ & ตัดสต็อกก่อนครับ" }
+    }
+    if (order.status === 'CANCELLED') {
+      return { success: false, error: "บิลนี้ถูกยกเลิกแล้ว ไม่สามารถยืนยันรับยอดคงเหลือได้" }
+    }
+
+    const nowIso = new Date().toISOString()
+    const updatedSnap = {
+      ...(order.discount_snapshot || {}),
+      balance_paid: true,
+      balance_paid_at: nowIso,
+      balance_paid_by_id: user.id,
+      balance_paid_by_name: staffName,
+      balance_paid_by_role: staffRole,
+    }
+
+    const { error: updateErr } = await supabase
+      .from('orders')
+      .update({ discount_snapshot: updatedSnap })
+      .eq('id', orderId)
+
+    if (updateErr) {
+      return { success: false, error: "บันทึกไม่สำเร็จ: " + updateErr.message }
+    }
 
     revalidatePath('/sale/sales-history')
     revalidatePath('/sale/vanguard-dispatch')

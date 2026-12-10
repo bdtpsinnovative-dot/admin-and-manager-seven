@@ -17,6 +17,29 @@ import {
   ColumnFilterPopover,
 } from '@/components/SalesTableFilters'
 
+function getOrderDepositMeta(order: { discountSnapshot?: any; totalAmount: number; status: string }) {
+  let snap: any = order.discountSnapshot
+  if (typeof snap === 'string') {
+    try {
+      snap = JSON.parse(snap)
+    } catch {
+      snap = {}
+    }
+  }
+  const safeSnap = snap && typeof snap === 'object' ? snap : {}
+  const depositAmount = Number(safeSnap.deposit_amount || 0)
+  const isDeposit = Boolean(safeSnap.is_deposit_order || safeSnap.is_slab_order || safeSnap.is_deposit) || depositAmount > 0
+  const remainingBalance = isDeposit
+    ? Number(safeSnap.remaining_balance ?? Math.max(0, order.totalAmount - depositAmount))
+    : 0
+  const depositPaid = isDeposit && (Boolean(safeSnap.deposit_paid) || order.status === 'PROCESSING' || order.status === 'COMPLETED')
+  const balancePaid = Boolean(safeSnap.balance_paid) || order.status === 'COMPLETED'
+  const unpaidBalance = isDeposit && depositPaid && !balancePaid ? Math.max(0, remainingBalance) : 0
+  const hasDepositSlip = Boolean(safeSnap.slip_uploaded_at) && (!safeSnap.slip_deleted_at || safeSnap.slip_uploaded_at > safeSnap.slip_deleted_at)
+  const hasBalanceSlip = Boolean(safeSnap.balance_slip_uploaded_at) && (!safeSnap.balance_slip_deleted_at || safeSnap.balance_slip_uploaded_at > safeSnap.balance_slip_deleted_at)
+  return { isDeposit, depositAmount, remainingBalance, depositPaid, balancePaid, unpaidBalance, hasDepositSlip, hasBalanceSlip }
+}
+
 interface RemoteDetail {
   branch_name: string;
   amount: number;
@@ -156,6 +179,9 @@ export default function SaleSalesHistoryPage() {
   }, [sales, filters])
 
   const totalCompleted = baseSalesForTotals.filter(s => s.status === 'COMPLETED' || s.status === 'PROCESSING').reduce((sum, s) => sum + s.totalAmount, 0)
+  const totalUnpaidDepositBalance = baseSalesForTotals
+    .filter(s => s.status === 'PROCESSING')
+    .reduce((sum, s) => sum + getOrderDepositMeta(s).unpaidBalance, 0)
   const totalPending = baseSalesForTotals.filter(s => s.status === 'PENDING').reduce((sum, s) => sum + s.totalAmount, 0)
   const totalDropShip = baseSalesForTotals.filter(s => s.status !== 'CANCELLED').reduce((sum, s) => sum + s.otherBranchRevenue, 0)
   const totalCancelled = baseSalesForTotals.filter(s => s.status === 'CANCELLED').reduce((sum, s) => sum + s.totalAmount, 0)
@@ -233,6 +259,11 @@ export default function SaleSalesHistoryPage() {
               )}
             </span>
             <div className="text-2xl font-black text-emerald-600 mt-2">{totalCompleted.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</div>
+            {totalUnpaidDepositBalance > 0 && (
+              <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                รอเก็บยอดคงเหลือ ฿{totalUnpaidDepositBalance.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            )}
             <span className="text-[10px] text-slate-400 block mt-1 font-medium">รวมยอดเงินที่จัดส่งและตัดสต็อกสำเร็จแล้ว</span>
           </div>
 
@@ -265,7 +296,7 @@ export default function SaleSalesHistoryPage() {
         {/* แท็บกรองสถานะ */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           {!showHidden ? (
-            <div className="flex gap-2 p-1 bg-white rounded-2xl w-full md:max-w-2xl border border-slate-100 shadow-3xs overflow-x-auto">
+            <div className="flex gap-2 p-1 bg-white rounded-2xl w-full md:max-w-3xl border border-slate-100 shadow-3xs overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setFilters(p => ({ ...p, status: 'ALL' }))}
@@ -287,6 +318,17 @@ export default function SaleSalesHistoryPage() {
                 }`}
               >
                 ขายสำเร็จ ({baseSalesForTotals.filter(s => s.status === 'COMPLETED' || s.status === 'PROCESSING').length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilters(p => ({ ...p, status: 'DEPOSIT_PAID' }))}
+                className={`py-2 px-4 text-xs font-black rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  filters.status === 'DEPOSIT_PAID'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'text-slate-500 hover:bg-slate-50'
+                }`}
+              >
+                มัดจำแล้ว ({baseSalesForTotals.filter(s => s.status === 'PROCESSING' && getOrderDepositMeta(s).unpaidBalance > 0).length})
               </button>
               <button
                 type="button"
@@ -720,7 +762,20 @@ export default function SaleSalesHistoryPage() {
 
                           {/* หลักฐานการชำระเงิน */}
                           <td className="p-3 text-center" onClick={event => event.stopPropagation()}>
-                            <PaymentSlipViewer orderId={order.id} orderCode={order.orderCode} compact />
+                            {getOrderDepositMeta(order).isDeposit ? (
+                              <div className="flex items-center justify-center gap-1.5">
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span className="text-[9px] font-bold text-amber-700">มัดจำ</span>
+                                  <PaymentSlipViewer orderId={order.id} orderCode={order.orderCode} slot="deposit" compact />
+                                </div>
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span className="text-[9px] font-bold text-emerald-700">คงเหลือ</span>
+                                  <PaymentSlipViewer orderId={order.id} orderCode={order.orderCode} slot="balance" compact />
+                                </div>
+                              </div>
+                            ) : (
+                              <PaymentSlipViewer orderId={order.id} orderCode={order.orderCode} compact />
+                            )}
                           </td>
 
                           {/* ชื่อ Sale */}
@@ -747,7 +802,25 @@ export default function SaleSalesHistoryPage() {
 
                           {/* ยอดรับเงินลูกค้า (รวม VAT) */}
                           <td className="p-4 text-right font-bold text-slate-700 text-sm whitespace-nowrap">
-                            ฿{order.totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            <div>฿{order.totalAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                            {(() => {
+                              const dep = getOrderDepositMeta(order)
+                              if (!dep.isDeposit) return null
+                              return (
+                                <div className="mt-0.5 space-y-0.5 text-[10px] font-semibold">
+                                  <div className="text-amber-700">
+                                    มัดจำ ฿{dep.depositAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </div>
+                                  {dep.unpaidBalance > 0 && order.status !== 'CANCELLED' ? (
+                                    <div className="text-red-600">
+                                      ค้าง ฿{dep.unpaidBalance.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </div>
+                                  ) : dep.balancePaid && order.status !== 'CANCELLED' ? (
+                                    <div className="text-emerald-600">รับคงเหลือครบแล้ว</div>
+                                  ) : null}
+                                </div>
+                              )
+                            })()}
                           </td>
 
                           {/* VAT (7%) */}
@@ -787,25 +860,48 @@ export default function SaleSalesHistoryPage() {
 
                           {/* สถานะบิล */}
                           <td className="p-4 text-center">
-                            <span className={`inline-block px-3 py-1.5 rounded-full text-[10px] font-black shadow-sm ${
-                              order.status === 'COMPLETED'
-                                ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                                : order.status === 'PROCESSING'
-                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                : order.status === 'CANCELLED'
-                                ? 'bg-red-50 text-red-600 border border-red-200'
-                                : 'bg-amber-50 text-amber-700 border border-amber-300'
-                              }`}>
-                              {order.status === 'COMPLETED' ? (
-                                <span className="flex items-center justify-center gap-1"><Check className="w-3 h-3" /> สำเร็จแล้ว</span>
-                              ) : order.status === 'PROCESSING' ? (
-                                <span className="flex items-center justify-center gap-1"><Package className="w-3 h-3 text-blue-600" /> รอแพ็คจัดส่ง</span>
-                              ) : order.status === 'CANCELLED' ? (
-                                <span className="flex items-center justify-center gap-1"><XCircle className="w-3 h-3" /> ยกเลิกแล้ว</span>
-                              ) : (
-                                <span className="flex items-center justify-center gap-1"><Clock className="w-3 h-3 text-amber-600" /> ยังไม่คิดเงิน</span>
-                              )}
-                            </span>
+                            {(() => {
+                              const dep = getOrderDepositMeta(order)
+                              const isDepositWaitingBalance = order.status === 'PROCESSING' && dep.unpaidBalance > 0
+                              const isDepositBalancePaid = order.status === 'PROCESSING' && dep.isDeposit && dep.balancePaid
+                              return (
+                                <span className={`inline-block px-3 py-1.5 rounded-full text-[10px] font-black shadow-sm whitespace-nowrap ${
+                                  order.status === 'COMPLETED'
+                                    ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                                    : isDepositWaitingBalance
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                                    : isDepositBalancePaid
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
+                                    : order.status === 'PROCESSING'
+                                    ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                    : order.status === 'CANCELLED'
+                                    ? 'bg-red-50 text-red-600 border border-red-200'
+                                    : dep.hasDepositSlip
+                                    ? 'bg-teal-50 text-teal-800 border border-teal-300'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-300'
+                                  }`}>
+                                  {order.status === 'COMPLETED' ? (
+                                    <span className="flex items-center justify-center gap-1"><Check className="w-3 h-3" /> สำเร็จแล้ว</span>
+                                  ) : isDepositWaitingBalance ? (
+                                    <span className="flex items-center justify-center gap-1"><Clock className="w-3 h-3 text-amber-600" /> มัดจำแล้ว (ตัดสต็อก)</span>
+                                  ) : isDepositBalancePaid ? (
+                                    <span className="flex items-center justify-center gap-1"><Package className="w-3 h-3 text-emerald-600" /> ชำระครบ (รอส่ง)</span>
+                                  ) : order.status === 'PROCESSING' ? (
+                                    <span className="flex items-center justify-center gap-1"><Package className="w-3 h-3 text-blue-600" /> รอแพ็คจัดส่ง</span>
+                                  ) : order.status === 'CANCELLED' ? (
+                                    <span className="flex items-center justify-center gap-1"><XCircle className="w-3 h-3" /> ยกเลิกแล้ว</span>
+                                  ) : dep.isDeposit && dep.hasDepositSlip ? (
+                                    <span className="flex items-center justify-center gap-1"><Clock className="w-3 h-3 text-teal-600" /> แนบสลิปมัดจำแล้ว (รอยืนยัน)</span>
+                                  ) : dep.hasDepositSlip ? (
+                                    <span className="flex items-center justify-center gap-1"><Clock className="w-3 h-3 text-teal-600" /> แนบสลิปแล้ว (รอยืนยัน)</span>
+                                  ) : dep.isDeposit ? (
+                                    <span className="flex items-center justify-center gap-1"><Clock className="w-3 h-3 text-amber-600" /> บิลมัดจำ (ยังไม่คิดเงิน)</span>
+                                  ) : (
+                                    <span className="flex items-center justify-center gap-1"><Clock className="w-3 h-3 text-amber-600" /> ยังไม่คิดเงิน</span>
+                                  )}
+                                </span>
+                              )
+                            })()}
                             {order.status === 'CANCELLED' && order.discountSnapshot?.cancel_reason && (
                               <div className="mt-1 text-[10px] font-medium text-red-700 bg-red-100/80 px-2 py-0.5 rounded max-w-[150px] mx-auto truncate" title={`เหตุผล: ${order.discountSnapshot.cancel_reason}`}>
                                 โน้ต: {order.discountSnapshot.cancel_reason}
