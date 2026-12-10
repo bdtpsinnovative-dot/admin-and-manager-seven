@@ -72,6 +72,66 @@ interface SlabsCache {
 let slabsCache: SlabsCache | null = null;
 const SLABS_CACHE_TTL = 10 * 60 * 1000; // แคชแผ่นไม้สแลปไว้ 10 นาที
 
+interface PosBranchDiscountInfo {
+  price: number;
+  discount_label: string;
+  discount_id: number;
+  discount_name: string | null;
+  allow_ontop: boolean;
+}
+
+function computeDiscountInfo(originalPrice: number, disc: any): PosBranchDiscountInfo | null {
+  if (!disc || disc.active !== true) return null
+  const discValue = Number(disc.value) || 0
+  if (discValue <= 0) return null
+
+  let finalPrice = originalPrice
+  let discountPercentString = ""
+
+  if (disc.discount_type === 'FIXED') {
+    finalPrice = Math.max(0, originalPrice - discValue)
+    if (originalPrice > 0) discountPercentString = `-${Math.round((discValue / originalPrice) * 100)}%`
+  } else if (disc.discount_type === 'PERCENT') {
+    finalPrice = Math.max(0, originalPrice - (originalPrice * (discValue / 100)))
+    discountPercentString = `-${discValue}%`
+  }
+
+  return {
+    price: finalPrice,
+    discount_label: discountPercentString,
+    discount_id: Number(disc.id),
+    discount_name: disc.name || null,
+    allow_ontop: disc.allow_ontop !== false,
+  }
+}
+
+function resolveProductDiscountForBranch<T extends Record<string, any>>(product: T, branchId: number): T {
+  const originalPrice = Number(product.original_price) || 0
+  const branchDisc: PosBranchDiscountInfo | undefined = product.branch_discounts?.[branchId]
+  const globalDisc: PosBranchDiscountInfo | null | undefined = product.global_discount
+  const applied = branchDisc || globalDisc || null
+
+  if (!applied) {
+    return {
+      ...product,
+      price: originalPrice,
+      discount_label: '',
+      discount_id: null,
+      discount_name: null,
+      allow_ontop: true,
+    }
+  }
+
+  return {
+    ...product,
+    price: applied.price,
+    discount_label: applied.discount_label,
+    discount_id: applied.discount_id,
+    discount_name: applied.discount_name,
+    allow_ontop: applied.allow_ontop,
+  }
+}
+
 export async function clearPosCache() {
   posCache = null;
   furnitureCache = null;
@@ -171,6 +231,26 @@ async function ensurePosCache(forceRefresh: boolean = false) {
   const numChunks = Math.ceil(totalPropCount / chunkSize)
   const chunkPromises = []
 
+  const { data: globalDiscountRules } = await supabase
+    .from('discount_rules')
+    .select('branch_id, discounts ( * )')
+    .is('product_id', null)
+
+  const globalBranchDiscountsByBranchId: Record<number, any> = {}
+  let globalAllBranchDiscount: any = null
+  for (const r of globalDiscountRules || []) {
+    const disc = Array.isArray(r.discounts) ? r.discounts[0] : r.discounts
+    if (!disc || disc.active !== true) continue
+    if (r.branch_id !== null && r.branch_id !== undefined) {
+      const bId = Number(r.branch_id)
+      if (!globalBranchDiscountsByBranchId[bId]) {
+        globalBranchDiscountsByBranchId[bId] = disc
+      }
+    } else if (!globalAllBranchDiscount) {
+      globalAllBranchDiscount = disc
+    }
+  }
+
   for (let i = 0; i < numChunks; i++) {
     const offset = i * chunkSize
     chunkPromises.push(
@@ -181,6 +261,7 @@ async function ensurePosCache(forceRefresh: boolean = false) {
           collection_groups ( product_sup, tag, image_url, cover_image_url ),
           stock ( branch_id, qty ),
           discount_rules (
+            branch_id,
             discounts ( * )
           )
         `)
@@ -204,30 +285,41 @@ async function ensurePosCache(forceRefresh: boolean = false) {
     .filter(p => !p.collection_groups || !p.collection_groups.tag || p.collection_groups.tag.toLowerCase().includes('prop'))
     .map(p => {
       const originalPrice = Number(p.price) || 0
-      let finalPrice = originalPrice
-      let discountPercentString = "" 
-      let appliedDiscountId = null
-      let appliedDiscountName = null
-      let allowOntop = true
+      const branchDiscounts: Record<number, PosBranchDiscountInfo> = {}
+      let globalDiscountInfo: PosBranchDiscountInfo | null = null
 
-      const activeRule = p.discount_rules?.find((r: any) => r.discounts?.active === true)
+      for (const r of p.discount_rules || []) {
+        const disc = Array.isArray(r.discounts) ? r.discounts[0] : r.discounts
+        const info = computeDiscountInfo(originalPrice, disc)
+        if (!info) continue
 
-      if (activeRule && activeRule.discounts) {
-        const disc = activeRule.discounts
-        const discValue = Number(disc.value) || 0
-        
-        appliedDiscountId = disc.id
-        appliedDiscountName = disc.name
-        allowOntop = disc.allow_ontop !== false
-
-        if (disc.discount_type === 'FIXED') {
-          finalPrice = Math.max(0, originalPrice - discValue)
-          if (originalPrice > 0) discountPercentString = `-${Math.round((discValue / originalPrice) * 100)}%`
-        } else if (disc.discount_type === 'PERCENT') {
-          finalPrice = Math.max(0, originalPrice - (originalPrice * (discValue / 100)))
-          discountPercentString = `-${discValue}%`
+        if (r.branch_id !== null && r.branch_id !== undefined) {
+          const bId = Number(r.branch_id)
+          if (!branchDiscounts[bId]) {
+            branchDiscounts[bId] = info
+          }
+        } else if (!globalDiscountInfo) {
+          globalDiscountInfo = info
         }
       }
+
+      for (const [bIdStr, disc] of Object.entries(globalBranchDiscountsByBranchId)) {
+        const bId = Number(bIdStr)
+        if (!branchDiscounts[bId]) {
+          const info = computeDiscountInfo(originalPrice, disc)
+          if (info) branchDiscounts[bId] = info
+        }
+      }
+
+      if (!globalDiscountInfo && globalAllBranchDiscount) {
+        globalDiscountInfo = computeDiscountInfo(originalPrice, globalAllBranchDiscount)
+      }
+
+      const finalPrice = globalDiscountInfo ? globalDiscountInfo.price : originalPrice
+      const discountPercentString = globalDiscountInfo ? globalDiscountInfo.discount_label : ""
+      const appliedDiscountId = globalDiscountInfo ? globalDiscountInfo.discount_id : null
+      const appliedDiscountName = globalDiscountInfo ? globalDiscountInfo.discount_name : null
+      const allowOntop = globalDiscountInfo ? globalDiscountInfo.allow_ontop : true
 
       const colGroup = Array.isArray(p.collection_groups) ? p.collection_groups[0] : p.collection_groups
       const resolvedImageUrl = p.image_url || colGroup?.image_url || colGroup?.cover_image_url || null
@@ -244,6 +336,8 @@ async function ensurePosCache(forceRefresh: boolean = false) {
         discount_id: appliedDiscountId,
         discount_name: appliedDiscountName,
         allow_ontop: allowOntop,
+        branch_discounts: branchDiscounts,
+        global_discount: globalDiscountInfo,
         image_url: resolvedImageUrl,
         barcode: p.barcode,
         product_sup: colGroup ? colGroup.product_sup : null,
@@ -434,6 +528,9 @@ function filterAndSortPosProducts(
     }
 
     return true;
+  }).map(p => {
+    const targetBranch = selectedLocation === 'ALL' ? myBranchId : selectedLocation;
+    return resolveProductDiscountForBranch(p, Number(targetBranch));
   });
 
   filtered.sort((a, b) => {

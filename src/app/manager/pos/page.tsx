@@ -37,6 +37,14 @@ const MapPicker = dynamic(() => import('@/components/MapPicker'), { ssr: false }
 const CameraScannerModal = dynamic(() => import('@/components/pos/CameraScannerModal'), { ssr: false })
 
 interface Branch { id: number; branch_name: string }
+interface BranchDiscountInfo {
+  price: number;
+  discount_label: string;
+  discount_id: number;
+  discount_name: string | null;
+  allow_ontop: boolean;
+}
+
 interface Product {
   id: number; name: string; sku: string; original_price: number; price: number;
   discount_label: string; image_url: string | null; barcode: string | null;
@@ -44,12 +52,39 @@ interface Product {
   discount_id?: number | null;
   discount_name?: string | null;
   allow_ontop?: boolean;
+  branch_discounts?: Record<number, BranchDiscountInfo>;
+  global_discount?: BranchDiscountInfo | null;
   specs?: any;
   category_id?: string;
   isExternal?: boolean;
   isFurniture?: boolean;
   isSlab?: boolean;
   brand?: string;
+}
+
+function resolveProductForBranch(product: Product, branchId: number): Product {
+  if (!product.branch_discounts && product.global_discount === undefined) {
+    return product
+  }
+  const applied = product.branch_discounts?.[branchId] || product.global_discount || null
+  if (!applied) {
+    return {
+      ...product,
+      price: Number(product.original_price) || 0,
+      discount_label: '',
+      discount_id: null,
+      discount_name: null,
+      allow_ontop: true,
+    }
+  }
+  return {
+    ...product,
+    price: applied.price,
+    discount_label: applied.discount_label,
+    discount_id: applied.discount_id,
+    discount_name: applied.discount_name,
+    allow_ontop: applied.allow_ontop,
+  }
 }
 
 interface CartItem extends Product {
@@ -669,7 +704,13 @@ export default function ManagerPOSPage() {
             if (prev.length === 0) return prev
             let changed = false
             const next = prev.map(item => {
-              if (item.isExternal || allowMap[item.id] === undefined) return item
+              if (item.isExternal) return item
+              if (!item.discount_id) {
+                if (item.allow_ontop === true) return item
+                changed = true
+                return { ...item, allow_ontop: true }
+              }
+              if (allowMap[item.id] === undefined) return item
               if (item.allow_ontop === allowMap[item.id]) return item
               changed = true
               return { ...item, allow_ontop: allowMap[item.id] }
@@ -1221,6 +1262,8 @@ export default function ManagerPOSPage() {
       }
     }
 
+    const branchProduct = resolveProductForBranch(product, targetBranchId)
+
     setCart((prevCart) => {
       if (existing) {
         return prevCart.map((item) =>
@@ -1228,14 +1271,14 @@ export default function ManagerPOSPage() {
         )
       }
       return [...prevCart, {
-        ...product,
+        ...branchProduct,
         cartItemId,
         quantity: customQty,
         fulfill_branch_id: targetBranchId,
         fulfill_branch_name: branchName,
-        isExternal: Boolean(product.isExternal),
-        isFurniture: Boolean(product.isFurniture || product.category_id === 'furniture' || product.sku?.toUpperCase().startsWith('EMBER')),
-        isSlab: Boolean(product.isSlab || product.category_id === 'SLABS' || product.sku?.toUpperCase().startsWith('ZLB') || product.sku?.toUpperCase().startsWith('LEG') || product.sku?.toUpperCase().startsWith('WOOD'))
+        isExternal: Boolean(branchProduct.isExternal),
+        isFurniture: Boolean(branchProduct.isFurniture || branchProduct.category_id === 'furniture' || branchProduct.sku?.toUpperCase().startsWith('EMBER')),
+        isSlab: Boolean(branchProduct.isSlab || branchProduct.category_id === 'SLABS' || branchProduct.sku?.toUpperCase().startsWith('ZLB') || branchProduct.sku?.toUpperCase().startsWith('LEG') || branchProduct.sku?.toUpperCase().startsWith('WOOD'))
       }]
     })
   }
@@ -1272,8 +1315,10 @@ export default function ManagerPOSPage() {
         return prevCart.map(item => item.cartItemId === cartItemId ? { ...item, quantity: item.quantity + 1 } : item)
       }
 
+      const branchProduct = resolveProductForBranch(product, fulfillBranchId)
+
       return [...prevCart, {
-        ...product,
+        ...branchProduct,
         cartItemId,
         quantity: 1,
         fulfill_branch_id: fulfillBranchId,
