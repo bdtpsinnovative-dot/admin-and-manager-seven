@@ -4287,6 +4287,7 @@ export default function ManagerPOSPage() {
               .filter(i => i.original_price > i.price)
               .map(i => ({
                 product_id: i.id,
+                fulfill_branch_id: i.fulfill_branch_id,
                 qty: i.quantity,
                 original_price: i.original_price,
                 price: i.price,
@@ -4353,13 +4354,16 @@ export default function ManagerPOSPage() {
                 </div>
               </div>
 
-              {/* Scrollable A4 Preview Area with Diagonal Watermark */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center">
-                <div className="relative bg-white shadow-xl border border-slate-200 w-full max-w-[210mm] h-fit">
-                  <PrintDispatchDocument data={previewQuoteData} />
+              {/* Scrollable A4 Preview Area (สัดส่วนเดียวกับ PrintDispatchModal จริง) */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center items-start">
+                <div className="relative w-full max-w-[850px] h-fit">
+                  <PrintDispatchDocument
+                    data={previewQuoteData}
+                    className="w-full px-8 py-8 shadow-[0_0_40px_rgba(0,0,0,0.08)] min-h-[1050px] rounded-2xl"
+                  />
 
                   {/* ลายน้ำคาดเฉียง "ตัวอย่าง" พร้อมเส้นขีดบน-ล่าง */}
-                  <div className="pointer-events-none select-none fixed sm:absolute inset-0 flex items-center justify-center overflow-hidden z-20">
+                  <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden z-20">
                     <div className="-rotate-[26deg] border-y-[5px] border-rose-600/35 px-16 py-3 bg-white/10">
                       <span className="block text-6xl sm:text-8xl font-black tracking-[0.18em] text-rose-600/30 whitespace-nowrap">
                         ตัวอย่าง

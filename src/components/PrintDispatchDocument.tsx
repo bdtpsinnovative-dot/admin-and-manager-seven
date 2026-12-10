@@ -438,13 +438,23 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
               const price = Number(item.price_at_sale ?? p.price ?? 0);
               const qtyNum = Number(item.qty || 1);
               const snapItemDisc = Array.isArray(snapshot?.item_discounts)
-                ? snapshot.item_discounts.find((d: any) =>
-                    (d.product_id && item.product_id && Number(d.product_id) === Number(item.product_id)) ||
-                    (d.id && item.product_id && Number(d.id) === Number(item.product_id))
-                  )
+                ? snapshot.item_discounts.find((d: any) => {
+                    const productMatches =
+                      (d.product_id && item.product_id && Number(d.product_id) === Number(item.product_id)) ||
+                      (d.id && item.product_id && Number(d.id) === Number(item.product_id));
+                    if (!productMatches) return false;
+                    if (d.fulfill_branch_id !== undefined && d.fulfill_branch_id !== null && item.fulfill_branch_id !== undefined && item.fulfill_branch_id !== null) {
+                      return Number(d.fulfill_branch_id) === Number(item.fulfill_branch_id);
+                    }
+                    return true;
+                  })
                 : null;
+              const hasExplicitZeroDbDiscount =
+                item.discount_amount_per_piece !== undefined &&
+                item.discount_amount_per_piece !== null &&
+                Number(item.discount_amount_per_piece) === 0;
               const discPerPieceFromDb = Number(item.discount_amount_per_piece || 0);
-              const discPerPieceFromSnap = snapItemDisc
+              const discPerPieceFromSnap = !hasExplicitZeroDbDiscount && snapItemDisc
                 ? Number(
                     snapItemDisc.discount_amount_per_piece ??
                     snapItemDisc.discount_per_piece ??
@@ -458,7 +468,7 @@ export default function PrintDispatchDocument({ data, className = "" }: PrintDis
                   ? price + discPerPieceFromDb
                   : discPerPieceFromSnap > 0
                     ? price + discPerPieceFromSnap
-                    : Number(p.price || 0) > price
+                    : !hasExplicitZeroDbDiscount && Number(p.price || 0) > price
                       ? Number(p.price)
                       : price;
               const itemDiscountPerPiece = Math.max(0, originalPiecePrice - price);
