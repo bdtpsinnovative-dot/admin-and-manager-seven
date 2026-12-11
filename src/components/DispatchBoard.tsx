@@ -70,6 +70,11 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
   const [modalCustomOrderCode, setModalCustomOrderCode] = useState('')
   const [modalCancelReason, setModalCancelReason] = useState('')
   const [editingCustomerOrder, setEditingCustomerOrder] = useState<any | null>(null)
+  const [permissionAlert, setPermissionAlert] = useState<{
+    actionLabel: string
+    creatorName: string
+    orderCode: string
+  } | null>(null)
 
   // 🏢 ตัวกรองเฉพาะ Admin (สาขา, เซลล์, ค้นหา)
   const [branches, setBranches] = useState<{ id: number; branch_name: string }[]>([])
@@ -383,49 +388,46 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
   if (loading && !(isAdminView && branches.length > 0)) return <div className="min-h-screen bg-slate-50 text-slate-500 flex items-center justify-center font-semibold text-sm">กำลังโหลดข้อมูลระบบจัดส่ง...</div>
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 font-sans select-none pb-20">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="min-h-screen bg-[#F8FAFC] px-4 py-4 sm:px-6 font-sans text-slate-800 select-none pb-12">
+      <div className="w-full space-y-4">
 
         {/* Header Section */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-800">ระบบจัดการสินค้ารอจัดส่ง</h1>
+              <Package className="w-5 h-5 text-slate-700" />
+              <h1 className="text-lg font-bold text-slate-900">ระบบจัดการสินค้ารอจัดส่ง</h1>
               {isAdminView && (
-                <span className="px-2.5 py-0.5 text-[10px] font-bold bg-[#B8956A] text-white rounded-full">Admin Panel</span>
+                <span className="px-2 py-0.5 text-[10px] font-semibold bg-slate-900 text-white rounded">Admin</span>
               )}
             </div>
-            <p className="text-slate-500 text-sm mt-1">
-              ตรวจสอบรายการบิลค้างส่งและติดตามสถานะสินค้าข้ามสาขา{isAdminView ? ' ควบคุมได้ทุกสาขาและพนักงานขาย' : ''}
+            <p className="text-slate-500 text-xs mt-0.5">
+              ตรวจสอบรายการบิลค้างส่งและติดตามสถานะสินค้าข้ามสาขา{isAdminView ? ' (ทุกสาขาและพนักงานขาย)' : ''}
             </p>
           </div>
           <button
             onClick={() => loadData()}
-            className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            {isAdminView && <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#B8956A]' : ''}`} />}
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             รีเฟรชข้อมูล
           </button>
         </div>
 
-        {/* 🏢 Filter Toolbar สำหรับ Admin (สาขา, เซลล์, ค้นหา) */}
+        {/* Filter Toolbar สำหรับ Admin (สาขา, เซลล์, ค้นหา) */}
         {isAdminView && (
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+          <div className="bg-white px-3 py-2.5 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
               <div className="lg:col-span-4 relative">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#B8956A]" />
-                  สาขาที่ควบคุม
-                </label>
                 <div className="relative">
                   <select
                     value={selectedBranch}
                     onChange={e => setSelectedBranch(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
-                    className="w-full text-xs font-bold p-2.5 pl-8 pr-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg outline-none focus:border-[#B8956A] focus:bg-white text-slate-800 transition-all appearance-none cursor-pointer"
+                    className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-slate-400 text-slate-800 transition-colors appearance-none cursor-pointer"
                   >
-                    <option value="ALL">🌐 ทุกสาขาทั่วประเทศ (All Branches)</option>
+                    <option value="ALL">ทุกสาขาทั่วประเทศ</option>
                     {branches.map(b => (
-                      <option key={b.id} value={b.id}>📍 {b.branch_name}</option>
+                      <option key={b.id} value={b.id}>{b.branch_name}</option>
                     ))}
                   </select>
                   <Store className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -434,19 +436,15 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
               </div>
 
               <div className="lg:col-span-4 relative">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-[#B8956A]" />
-                  พนักงานขาย / เซลล์
-                </label>
                 <div className="relative">
                   <select
                     value={selectedSeller}
                     onChange={e => setSelectedSeller(e.target.value)}
-                    className="w-full text-xs font-bold p-2.5 pl-8 pr-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg outline-none focus:border-[#B8956A] focus:bg-white text-slate-800 transition-all appearance-none cursor-pointer"
+                    className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-slate-400 text-slate-800 transition-colors appearance-none cursor-pointer"
                   >
-                    <option value="ALL">👥 พนักงานขายทุกคน ({uniqueSellers.length} ท่าน)</option>
+                    <option value="ALL">พนักงานขายทุกคน ({uniqueSellers.length} ท่าน)</option>
                     {uniqueSellers.map(s => (
-                      <option key={s.id} value={s.id}>👤 {s.name}</option>
+                      <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
                   </select>
                   <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -455,21 +453,17 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
               </div>
 
               <div className="lg:col-span-4 relative">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                  <Search className="w-3.5 h-3.5 text-[#B8956A]" />
-                  ค้นหาบิล / ลูกค้า / SKU
-                </label>
                 <div className="relative">
                   <input
                     type="text"
-                    placeholder="เลขที่บิล, ชื่อลูกค้า, เบอร์โทร, SKU..."
+                    placeholder="ค้นหาเลขที่บิล, ชื่อลูกค้า, เบอร์โทร, SKU..."
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    className="w-full text-xs font-medium p-2.5 pl-8 pr-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg outline-none focus:border-[#B8956A] focus:bg-white text-slate-800 transition-all"
+                    className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg outline-none focus:border-slate-400 focus:bg-white text-slate-800 transition-colors"
                   />
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   {searchQuery && (
-                    <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">✕</button>
+                    <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">✕</button>
                   )}
                 </div>
               </div>
@@ -477,56 +471,49 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
           </div>
         )}
 
-        {/* Tabs Selection */}
-        <div className="flex flex-col md:flex-row flex-wrap gap-2 p-1 bg-white rounded-lg w-full md:max-w-4xl border border-slate-200 shadow-sm">
-          <button
-            onClick={() => setActiveTab('overview')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-sm font-bold rounded-md transition-colors ${activeTab === 'overview' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <List className="w-4 h-4" /> ภาพรวมทั้งหมด ({
-              (() => {
-                const combined = [...tasks.myTasks, ...tasks.followUpTasks];
-                const uniqueIds = new Set(combined.map(t => t.id));
-                return uniqueIds.size;
-              })()
-            })
-          </button>
-          <button
-            onClick={() => setActiveTab('my_tasks')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-sm font-bold rounded-md transition-colors ${activeTab === 'my_tasks' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <Package className="w-4 h-4" /> คลังเราต้องจัดส่ง ({tasks.myTasks.filter((t: any) => t.status !== 'PENDING').length})
-          </button>
-          <button
-            onClick={() => setActiveTab('follow_ups')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-sm font-bold rounded-md transition-colors ${activeTab === 'follow_ups' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <Activity className="w-4 h-4" /> ติดตามสาขาอื่น ({tasks.followUpTasks.filter((t: any) => t.status !== 'PENDING').length})
-          </button>
-          <button
-            onClick={() => setActiveTab('deposit_paid')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-sm font-bold rounded-md transition-colors ${activeTab === 'deposit_paid' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <Banknote className="w-4 h-4" /> มัดจำแล้ว ({depositPaidCount})
-          </button>
-          <button
-            onClick={() => setActiveTab('completed')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-sm font-bold rounded-md transition-colors ${activeTab === 'completed' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <Archive className="w-4 h-4" /> ประวัติสำเร็จ ({tasks.completedTasks.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('cancelled')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-sm font-bold rounded-md transition-colors ${activeTab === 'cancelled' ? 'bg-red-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            <XCircle className="w-4 h-4" /> ยกเลิกแล้ว ({tasks.cancelledTasks.length})
-          </button>
+        {/* Underline Tabs Selection */}
+        <div className="border-b border-slate-200 flex items-center gap-5 overflow-x-auto text-xs">
+          {[
+            {
+              id: 'overview',
+              label: 'ภาพรวมทั้งหมด',
+              count: (() => {
+                const combined = [...tasks.myTasks, ...tasks.followUpTasks]
+                return new Set(combined.map(t => t.id)).size
+              })(),
+            },
+            {
+              id: 'my_tasks',
+              label: 'คลังเราต้องจัดส่ง',
+              count: tasks.myTasks.filter((t: any) => t.status !== 'PENDING').length,
+            },
+            {
+              id: 'follow_ups',
+              label: 'ติดตามสาขาอื่น',
+              count: tasks.followUpTasks.filter((t: any) => t.status !== 'PENDING').length,
+            },
+            { id: 'deposit_paid', label: 'มัดจำแล้ว', count: depositPaidCount },
+            { id: 'completed', label: 'ประวัติสำเร็จ', count: tasks.completedTasks.length },
+            { id: 'cancelled', label: 'ยกเลิกแล้ว', count: tasks.cancelledTasks.length },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`pb-2.5 whitespace-nowrap cursor-pointer transition-colors border-b-2 ${
+                activeTab === tab.id
+                  ? 'border-slate-900 text-slate-900 font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'
+              }`}
+            >
+              {tab.label} <span className="text-slate-400 font-normal">({tab.count})</span>
+            </button>
+          ))}
         </div>
 
         {/* Order List */}
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {currentData.length === 0 ? (
-            <div className="py-16 bg-white rounded-xl text-center text-slate-400 font-medium border border-dashed border-slate-300">
+            <div className="py-16 bg-white rounded-xl text-center text-slate-400 text-xs font-medium border border-slate-200">
               ไม่มีรายการบิลในหมวดหมู่นี้
             </div>
           ) : (
@@ -572,307 +559,320 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
               const needsBalanceBeforeComplete = isDepositBill && remBal > 0 && !isBalancePaid
 
               return (
-                <div key={`${order.id}-${index}`} className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${hasFrontRunItem && order.status === 'PENDING' ? 'border-rose-400' : isAnyItemOutOfStock && order.status === 'PENDING' ? 'border-amber-300' : 'border-slate-200'}`}>
+                <div key={`${order.id}-${index}`} className={`bg-white border rounded-xl overflow-hidden transition-colors ${hasFrontRunItem && order.status === 'PENDING' ? 'border-rose-300' : isAnyItemOutOfStock && order.status === 'PENDING' ? 'border-amber-300' : 'border-slate-200'}`}>
                   {/* Order Header */}
                   <div
                     onClick={() => toggleExpand(order.id)}
-                    className="flex flex-wrap md:flex-nowrap items-center justify-between p-4 cursor-pointer hover:bg-slate-50 transition-colors"
+                    className="flex flex-wrap md:flex-nowrap items-center justify-between px-4 py-3 cursor-pointer hover:bg-slate-50/80 transition-colors gap-3"
                   >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${isStorefrontTakeaway ? 'bg-indigo-50 text-indigo-600 border-indigo-100' : 'bg-emerald-50 text-emerald-600 border-emerald-100'}`}>
-                        <Package className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <span className="text-sm font-bold text-slate-800 block">
-                          เลขที่บิล: {order.order_code}
-                          {activeTab === 'overview' && (
-                            <span className={`ml-2 text-[10px] px-2 py-0.5 rounded border ${isMyTask ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-amber-50 text-amber-600 border-amber-100'}`}>
-                              {isMyTask ? 'คลังเราแพ็ค' : 'สาขาอื่นแพ็ค'}
-                            </span>
-                          )}
-                          {isAdminView && (
-                            <span className="ml-2 text-[10px] px-2 py-0.5 rounded border bg-slate-100 text-slate-700 border-slate-200">
-                              🏢 {order.branch_name || 'ไม่ระบุสาขา'}
-                            </span>
-                          )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-slate-900">
+                          {order.order_code}
                         </span>
-                        <span className="text-xs text-slate-500 font-medium mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span>วันที่: {new Date(order.created_at).toLocaleDateString('th-TH')}</span>
-                          <span>| ลูกค้า: {order.shipping_name || 'ไม่ได้ระบุ'}</span>
-                          {order.total_amount !== undefined && (
-                            <span className="font-bold text-slate-800">| ยอดรวม: ฿{Number(order.total_amount).toLocaleString()}</span>
-                          )}
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                            <User className="w-3 h-3 text-slate-500" />
-                            ผู้เปิดบิล: <strong className="text-slate-900">{order.creator_name || 'ไม่ระบุ'}</strong>
-                            {order.is_creator && (
-                              <span className="ml-1 px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded text-[9px] font-bold">คุณสร้าง</span>
-                            )}
+                        {activeTab === 'overview' && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            {isMyTask ? 'คลังเราแพ็ค' : 'สาขาอื่นแพ็ค'}
                           </span>
-                          {isDepositBill && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              💰 บิลมัดจำ ฿{depAmt.toLocaleString('th-TH')}
-                            </span>
-                          )}
-                          {order.discount_snapshot?.approved_by_name && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200" title={`อนุมัติตัดสต็อกเมื่อ: ${order.discount_snapshot.approved_at ? new Date(order.discount_snapshot.approved_at).toLocaleString('th-TH') : '-'}`}>
-                              <CheckCircle className="w-3 h-3 text-emerald-600" />
-                              {isDepositBill && remBal > 0 ? 'อนุมัติรับมัดจำ:' : 'อนุมัติรับเงิน:'} <strong className="text-emerald-950">{order.discount_snapshot.approved_by_name}</strong>
-                              <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${
-                                order.discount_snapshot.approved_by_role === 'admin' 
-                                  ? 'bg-amber-100 text-amber-800' 
-                                  : 'bg-emerald-100 text-emerald-800'
-                              }`}>
-                                {order.discount_snapshot.approved_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                              </span>
-                            </span>
-                          )}
-                          {order.discount_snapshot?.balance_paid_by_name && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
-                              <CheckCircle className="w-3 h-3 text-teal-600" />
-                              รับยอดคงเหลือ: <strong className="text-teal-950">{order.discount_snapshot.balance_paid_by_name}</strong>
-                            </span>
-                          )}
-                          {order.discount_snapshot?.delivered_by_name && order.status === 'COMPLETED' && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200" title={`ส่งมอบสำเร็จเมื่อ: ${order.discount_snapshot.delivered_at ? new Date(order.discount_snapshot.delivered_at).toLocaleString('th-TH') : '-'}`}>
-                              <Truck className="w-3 h-3 text-blue-600" />
-                              ส่งมอบโดย: <strong className="text-blue-950">{order.discount_snapshot.delivered_by_name}</strong>
-                              <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${
-                                order.discount_snapshot.delivered_by_role === 'admin' 
-                                  ? 'bg-amber-100 text-amber-800' 
-                                  : 'bg-blue-100 text-blue-800'
-                              }`}>
-                                {order.discount_snapshot.delivered_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                              </span>
-                            </span>
-                          )}
-                          {order.status === 'CANCELLED' && order.discount_snapshot?.cancelled_by_name && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200" title={`ยกเลิกเมื่อ: ${order.discount_snapshot.cancelled_at ? new Date(order.discount_snapshot.cancelled_at).toLocaleString('th-TH') : '-'}`}>
-                              <XCircle className="w-3 h-3 text-rose-600" />
-                              ยกเลิกโดย: <strong className="text-rose-950">{order.discount_snapshot.cancelled_by_name}</strong>
-                              <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${
-                                order.discount_snapshot.cancelled_by_role === 'admin' 
-                                  ? 'bg-amber-100 text-amber-800' 
-                                  : 'bg-rose-100 text-rose-800'
-                              }`}>
-                                {order.discount_snapshot.cancelled_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                              </span>
-                            </span>
-                          )}
-                          {order.discount_snapshot?.coupon && (
-                            <span className="px-1.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-200 rounded text-[10px] font-bold inline-flex items-center gap-1">
-                              🎟️ โค้ด: {order.discount_snapshot.coupon.code} (-฿{Number(order.discount_snapshot.coupon.discount_amount ?? order.discount_snapshot.coupon.discountAmount ?? order.discount_snapshot.coupon.amount ?? 0).toLocaleString()})
-                            </span>
-                          )}
-                          {order.status === 'CANCELLED' && order.discount_snapshot?.cancel_reason && (
-                            <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-bold inline-flex items-center gap-1" title={order.discount_snapshot.cancel_reason}>
-                              <FileText className="w-3 h-3 text-rose-500" />
-                              โน้ตยกเลิก: {order.discount_snapshot.cancel_reason}
-                            </span>
-                          )}
+                        )}
+                        {isAdminView && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            {order.branch_name || 'ไม่ระบุสาขา'}
+                          </span>
+                        )}
+                        {order.total_amount !== undefined && (
+                          <span className="text-xs font-bold text-slate-900 tabular-nums">
+                            ฿{Number(order.total_amount).toLocaleString()}
+                          </span>
+                        )}
+                        {isDepositBill && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                            มัดจำ ฿{depAmt.toLocaleString('th-TH')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>{new Date(order.created_at).toLocaleDateString('th-TH')}</span>
+                        <span>•</span>
+                        <span>ลูกค้า: <strong className="font-medium text-slate-700">{order.shipping_name || 'ไม่ได้ระบุ'}</strong></span>
+                        <span>•</span>
+                        <span>
+                          เปิดบิล: <strong className="font-medium text-slate-700">{order.creator_name || 'ไม่ระบุ'}</strong>
+                          {order.is_creator && <span className="ml-1 text-[10px] text-slate-500">(คุณ)</span>}
                         </span>
+                        {order.discount_snapshot?.approved_by_name && (
+                          <>
+                            <span>•</span>
+                            <span title={`อนุมัติตัดสต็อกเมื่อ: ${order.discount_snapshot.approved_at ? new Date(order.discount_snapshot.approved_at).toLocaleString('th-TH') : '-'}`}>
+                              {isDepositBill && remBal > 0 ? 'อนุมัติมัดจำ:' : 'อนุมัติรับเงิน:'} <strong className="font-medium text-slate-700">{order.discount_snapshot.approved_by_name}</strong>
+                            </span>
+                          </>
+                        )}
+                        {order.discount_snapshot?.balance_paid_by_name && (
+                          <>
+                            <span>•</span>
+                            <span>รับคงเหลือ: <strong className="font-medium text-slate-700">{order.discount_snapshot.balance_paid_by_name}</strong></span>
+                          </>
+                        )}
+                        {order.discount_snapshot?.delivered_by_name && order.status === 'COMPLETED' && (
+                          <>
+                            <span>•</span>
+                            <span>ส่งมอบ: <strong className="font-medium text-slate-700">{order.discount_snapshot.delivered_by_name}</strong></span>
+                          </>
+                        )}
+                        {order.status === 'CANCELLED' && order.discount_snapshot?.cancelled_by_name && (
+                          <>
+                            <span>•</span>
+                            <span className="text-rose-600">ยกเลิกโดย: {order.discount_snapshot.cancelled_by_name}</span>
+                          </>
+                        )}
+                        {order.discount_snapshot?.coupon && (
+                          <>
+                            <span>•</span>
+                            <span>โค้ด: {order.discount_snapshot.coupon.code} (-฿{Number(order.discount_snapshot.coupon.discount_amount ?? order.discount_snapshot.coupon.discountAmount ?? order.discount_snapshot.coupon.amount ?? 0).toLocaleString()})</span>
+                          </>
+                        )}
+                        {order.status === 'CANCELLED' && order.discount_snapshot?.cancel_reason && (
+                          <span className="text-rose-600">({order.discount_snapshot.cancel_reason})</span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-4 mt-3 md:mt-0 ml-14 md:ml-0">
+                    <div className="flex items-center gap-3 shrink-0">
                       {hasFrontRunItem && order.status === 'PENDING' ? (
-                        <span className="flex items-center gap-1 text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-300 px-2.5 py-0.5 rounded-full shadow-2xs animate-pulse">
-                          <AlertTriangle className="w-3 h-3 text-rose-600" /> 🚨 โดนซื้อตัดหน้า!
+                        <span className="flex items-center gap-1 text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md">
+                          <AlertTriangle className="w-3 h-3 text-rose-600" /> โดนซื้อตัดหน้า
                         </span>
                       ) : hasPreOrderItems && (order.status === 'PENDING' || order.status === 'PROCESSING') ? (
-                        <span className="flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-0.5 rounded-full shadow-2xs">
-                          <AlertTriangle className="w-3 h-3 text-amber-600" /> มีรายการพรีออเดอร์
+                        <span className="flex items-center gap-1 text-[10.5px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
+                          <AlertTriangle className="w-3 h-3 text-amber-600" /> พรีออเดอร์
                         </span>
                       ) : null}
-                      <span className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border whitespace-nowrap ${
-                        order.status === 'COMPLETED'
-                          ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${
+                        order.status === 'COMPLETED' || (isDepositBill && isBalancePaid)
+                          ? 'text-emerald-700'
                           : order.status === 'CANCELLED'
-                          ? 'text-red-600 bg-red-50 border-red-200'
-                          : order.status === 'PENDING'
-                          ? (hasDepositSlip
-                              ? 'text-teal-800 bg-teal-50 border-teal-300'
-                              : isDepositBill
-                              ? 'text-amber-800 bg-amber-50 border-amber-300'
-                              : 'text-rose-600 bg-rose-50 border-rose-200')
+                          ? 'text-rose-600'
+                          : order.status === 'PENDING' && !hasDepositSlip
+                          ? 'text-rose-600'
                           : needsBalanceBeforeComplete
-                          ? 'text-amber-900 bg-amber-100 border-amber-300'
-                          : (isDepositBill && isBalancePaid)
-                          ? 'text-emerald-800 bg-emerald-50 border-emerald-300'
-                          : isStorefrontTakeaway
-                          ? 'text-indigo-600 bg-indigo-50 border-indigo-200'
-                          : 'text-amber-600 bg-amber-50 border-amber-200'
+                          ? 'text-amber-700'
+                          : 'text-slate-700'
                       }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${
+                          order.status === 'COMPLETED' || (isDepositBill && isBalancePaid)
+                            ? 'bg-emerald-500'
+                            : order.status === 'CANCELLED'
+                            ? 'bg-rose-500'
+                            : order.status === 'PENDING' && !hasDepositSlip
+                            ? 'bg-rose-500'
+                            : needsBalanceBeforeComplete
+                            ? 'bg-amber-500'
+                            : 'bg-slate-400'
+                        }`} />
                         {order.status === 'PENDING' ? (
                           isDepositBill && hasDepositSlip ? (
-                            <><Banknote className="w-3.5 h-3.5 text-teal-700" /> แนบสลิปมัดจำแล้ว · รอยืนยัน</>
+                            'แนบสลิปมัดจำแล้ว · รอยืนยัน'
                           ) : isDepositBill ? (
-                            <><Banknote className="w-3.5 h-3.5 text-amber-700" /> บิลมัดจำ · รอรับมัดจำ {order.order_items.length} รายการ</>
+                            `รอรับมัดจำ (${order.order_items.length})`
                           ) : hasDepositSlip ? (
-                            <><Banknote className="w-3.5 h-3.5 text-teal-700" /> แนบสลิปแล้ว · รอยืนยัน</>
+                            'แนบสลิปแล้ว · รอยืนยัน'
                           ) : (
-                            <><Banknote className="w-3.5 h-3.5" /> รอชำระเงิน {order.order_items.length} รายการ</>
+                            `รอชำระเงิน (${order.order_items.length})`
                           )
                         ) : order.status === 'COMPLETED' ? (
-                          <><CheckCircle className="w-3.5 h-3.5" /> สำเร็จแล้ว</>
+                          'สำเร็จแล้ว'
                         ) : order.status === 'CANCELLED' ? (
-                          <><XCircle className="w-3.5 h-3.5" /> ยกเลิกแล้ว</>
+                          'ยกเลิกแล้ว'
                         ) : needsBalanceBeforeComplete ? (
-                          <><Banknote className="w-3.5 h-3.5 text-amber-700" /> {hasBalanceSlip ? 'มัดจำแล้ว (แนบสลิปคงเหลือ · รอยืนยัน)' : `มัดจำแล้ว · ค้าง ฿${remBal.toLocaleString('th-TH')}`}</>
+                          hasBalanceSlip ? 'แนบสลิปคงเหลือ · รอยืนยัน' : `มัดจำแล้ว · ค้าง ฿${remBal.toLocaleString('th-TH')}`
                         ) : isDepositBill && isBalancePaid ? (
-                          <><CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> ชำระครบแล้ว · {isStorefrontTakeaway ? 'รอส่งมอบหน้าร้าน' : 'รอแพ็คจัดส่ง'}</>
+                          `ชำระครบ · ${isStorefrontTakeaway ? 'รอส่งมอบ' : 'รอแพ็ค'}`
                         ) : isStorefrontTakeaway ? (
-                          <><Store className="w-3.5 h-3.5" /> รอส่งมอบหน้าร้าน {order.order_items.length} รายการ</>
+                          `รอส่งมอบหน้าร้าน (${order.order_items.length})`
                         ) : (
-                          <><Package className="w-3.5 h-3.5" /> รอแพ็คจัดส่ง {order.order_items.length} รายการ</>
+                          `รอแพ็คจัดส่ง (${order.order_items.length})`
                         )}
                       </span>
-                      {isExpanded ? <ChevronUp className="w-5 h-5 text-slate-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
+                      {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
                     </div>
                   </div>
 
                   {/* Expanded Content */}
                   {isExpanded && (
-                    <div className="border-t border-slate-100 bg-slate-50/50 p-4 md:p-6">
+                    <div className="border-t border-slate-200 bg-slate-50/60 p-4">
                       {order.status === 'CANCELLED' && (
-                        <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-900">
+                        <div className="mb-3 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-xs text-rose-900">
                           <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                           <div className="min-w-0 flex-1">
                             <span className="font-bold">บิลนี้ถูกยกเลิกแล้ว</span>
                             {order.discount_snapshot?.cancel_reason && (
-                              <p className="text-rose-700 mt-0.5 font-medium">
-                                <span className="font-semibold">เหตุผล/บันทึก (Note):</span> {order.discount_snapshot.cancel_reason}
-                              </p>
+                              <span className="text-rose-700 ml-2">เหตุผล: {order.discount_snapshot.cancel_reason}</span>
                             )}
                             {order.discount_snapshot?.cancelled_at && (
-                              <p className="text-[10px] text-rose-500 mt-1">
-                                วันเวลาที่ยกเลิก: {new Date(order.discount_snapshot.cancelled_at).toLocaleString('th-TH')} {order.discount_snapshot.cancelled_by_name ? `โดย ${order.discount_snapshot.cancelled_by_name}` : ''}
+                              <p className="text-[11px] text-rose-500 mt-0.5">
+                                {new Date(order.discount_snapshot.cancelled_at).toLocaleString('th-TH')} {order.discount_snapshot.cancelled_by_name ? `โดย ${order.discount_snapshot.cancelled_by_name}` : ''}
                               </p>
                             )}
                           </div>
                         </div>
                       )}
-                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:items-stretch">
 
-                        {/* Column 1: Items List */}
-                        <div className="lg:col-span-2 space-y-3">
-                          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">รายการสินค้าในความรับผิดชอบ</h3>
-                          <div className="space-y-2">
-                            {order.order_items.map((item: any, itemIndex: number) => {
-                              const branchStock = item.products?.stock?.find((s: any) => Number(s.branch_id) === Number(item.fulfill_branch_id))
-                              const currentLiveQty = branchStock ? Number(branchStock.qty) : 0
-                              const isOutOfStock = currentLiveQty < item.qty && order.status === 'PENDING'
-                              const isKnownPreOrder = order.status === 'PENDING'
-                                ? (isOutOfStock && (isOrderPreOrderFromStart || outOfStockSnapshot.includes(String(item.products?.id || item.product_id))))
-                                : (outOfStockSnapshot.includes(String(item.products?.id || item.product_id)) || currentLiveQty < 0)
-                              const isFrontRun = isOutOfStock && !isKnownPreOrder
+                        {/* Column 1: Items List (ความสูงเท่าฝั่งขวา + เลื่อนเฉพาะรายการสินค้า) + Audit Trail */}
+                        <div className="lg:col-span-2 lg:relative">
+                          <div className="lg:absolute lg:inset-0 flex flex-col gap-3">
+                          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col flex-1 min-h-[180px]">
+                            <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
+                              <span className="text-[11px] font-semibold text-slate-600">รายการสินค้าในความรับผิดชอบ ({order.order_items.length})</span>
+                            </div>
+                            <div className="divide-y divide-slate-100 flex-1 overflow-y-auto">
+                              {order.order_items.map((item: any, itemIndex: number) => {
+                                const branchStock = item.products?.stock?.find((s: any) => Number(s.branch_id) === Number(item.fulfill_branch_id))
+                                const currentLiveQty = branchStock ? Number(branchStock.qty) : 0
+                                const isOutOfStock = currentLiveQty < item.qty && order.status === 'PENDING'
+                                const isKnownPreOrder = order.status === 'PENDING'
+                                  ? (isOutOfStock && (isOrderPreOrderFromStart || outOfStockSnapshot.includes(String(item.products?.id || item.product_id))))
+                                  : (outOfStockSnapshot.includes(String(item.products?.id || item.product_id)) || currentLiveQty < 0)
+                                const isFrontRun = isOutOfStock && !isKnownPreOrder
 
-                              return (
-                                <div key={`${item.id}-${itemIndex}`} className={`flex items-center gap-3 p-3 rounded-lg border shadow-sm ${isFrontRun ? 'bg-rose-50/50 border-rose-200' : isKnownPreOrder ? 'bg-amber-50/40 border-amber-200' : 'bg-white border-slate-200'}`}>
-                                  <div className="w-12 h-12 rounded-md border flex items-center justify-center shrink-0 bg-slate-50 border-slate-100">
-                                    {item.products?.image_url ? (
-                                      <img src={item.products?.image_url} alt={item.products?.name} className="w-full h-full object-contain p-1" />
-                                    ) : (
-                                      <span className="text-[10px] text-slate-300">No Img</span>
-                                    )}
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <span className={`text-sm font-semibold block truncate ${isFrontRun ? 'text-rose-900' : isKnownPreOrder ? 'text-amber-900' : 'text-slate-800'}`}>
-                                      {item.products?.name}
-                                    </span>
-                                    <div className="flex items-center gap-2 mt-0.5">
-                                      <span className="flex items-center gap-1 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded shadow-sm">
-                                        <Store className="w-2.5 h-2.5" /> คลัง: {item.branches?.branch_name || `สาขา ${item.fulfill_branch_id}`}
-                                      </span>
-                                      <span className="text-xs text-slate-500 block">SKU: {item.products?.sku}</span>
-                                      {isFrontRun && (
-                                        <span className="flex items-center gap-1 text-[9px] text-rose-700 font-bold bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded shadow-xs animate-pulse">
-                                          <AlertTriangle className="w-2.5 h-2.5 text-rose-600" /> โดนตัดหน้า! (เหลือ {currentLiveQty})
-                                        </span>
-                                      )}
-                                      {isKnownPreOrder && (
-                                        <span className="flex items-center gap-1 text-[9px] text-amber-800 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded shadow-xs">
-                                          <AlertTriangle className="w-2.5 h-2.5 text-amber-600" /> พรีออเดอร์ (มีในคลัง {currentLiveQty})
-                                        </span>
+                                return (
+                                  <div key={`${item.id}-${itemIndex}`} className={`flex items-center gap-3 px-3.5 py-2.5 ${isFrontRun ? 'bg-rose-50/40' : ''}`}>
+                                    <div className="w-10 h-10 rounded-lg border border-slate-200 flex items-center justify-center shrink-0 bg-slate-50 overflow-hidden">
+                                      {item.products?.image_url ? (
+                                        <img src={item.products?.image_url} alt={item.products?.name} className="w-full h-full object-contain p-0.5" />
+                                      ) : (
+                                        <span className="text-[9px] text-slate-300">-</span>
                                       )}
                                     </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-xs font-semibold text-slate-900 truncate">
+                                        {item.products?.name}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-500">
+                                        <span>คลัง: <strong className="font-medium text-slate-700">{item.branches?.branch_name || `สาขา ${item.fulfill_branch_id}`}</strong></span>
+                                        <span>•</span>
+                                        <span className="font-mono">SKU: {item.products?.sku || '-'}</span>
+                                        {isFrontRun && (
+                                          <span className="text-[10px] text-rose-600 font-semibold">
+                                            • โดนตัดหน้า (เหลือ {currentLiveQty})
+                                          </span>
+                                        )}
+                                        {isKnownPreOrder && (
+                                          <span className="text-[10px] text-amber-700 font-semibold">
+                                            • พรีออเดอร์ (คลัง {currentLiveQty})
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <div className="text-right shrink-0 tabular-nums">
+                                      <span className="text-xs font-bold block text-slate-900">x{item.qty}</span>
+                                      <span className="text-[11px] font-medium block text-slate-500">{Number(item.price_at_sale).toLocaleString()} ฿</span>
+                                    </div>
                                   </div>
-                                  <div className="text-right">
-                                    <span className="text-sm font-bold block text-slate-800">x{item.qty}</span>
-                                    <span className="text-[11px] font-bold block text-emerald-600">{Number(item.price_at_sale).toLocaleString()} ฿</span>
-                                  </div>
-                                </div>
-                              )
-                            })}
+                                )
+                              })}
+                            </div>
+                          </div>
+
+                          {/* ประวัติผู้ทำรายการ (Audit Trail) */}
+                          <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-[11px] text-slate-600 space-y-1 shrink-0">
+                            <div className="font-semibold text-slate-700 flex items-center justify-between pb-1 border-b border-slate-100">
+                              <span className="flex items-center gap-1.5">
+                                <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
+                                ประวัติผู้ทำรายการ
+                              </span>
+                            </div>
+                            <div>• เปิดบิล: <strong className="text-slate-800">{order.creator_name || 'ไม่ระบุ'}</strong> ({new Date(order.created_at).toLocaleString('th-TH')})</div>
+                            {order.discount_snapshot?.approved_by_name && (
+                              <div>• ยืนยันรับเงิน & ตัดสต็อก: <strong className="text-slate-800">{order.discount_snapshot.approved_by_name}</strong> {order.discount_snapshot.approved_at && `(${new Date(order.discount_snapshot.approved_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                            {order.discount_snapshot?.slip_uploaded_by_name && (
+                              <div>• แนบสลิป: <strong className="text-slate-800">{order.discount_snapshot.slip_uploaded_by_name}</strong> {order.discount_snapshot.slip_uploaded_at && `(${new Date(order.discount_snapshot.slip_uploaded_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                            {order.discount_snapshot?.balance_slip_uploaded_by_name && (
+                              <div>• แนบสลิปยอดคงเหลือ: <strong className="text-slate-800">{order.discount_snapshot.balance_slip_uploaded_by_name}</strong> {order.discount_snapshot.balance_slip_uploaded_at && `(${new Date(order.discount_snapshot.balance_slip_uploaded_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                            {order.discount_snapshot?.balance_paid_by_name && (
+                              <div>• ยืนยันรับยอดคงเหลือ: <strong className="text-slate-800">{order.discount_snapshot.balance_paid_by_name}</strong> {order.discount_snapshot.balance_paid_at && `(${new Date(order.discount_snapshot.balance_paid_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                            {order.discount_snapshot?.delivered_by_name && (
+                              <div>• ส่งมอบสินค้า: <strong className="text-slate-800">{order.discount_snapshot.delivered_by_name}</strong> {order.discount_snapshot.delivered_at && `(${new Date(order.discount_snapshot.delivered_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                            {order.discount_snapshot?.cancelled_by_name && (
+                              <div className="text-rose-600">• ยกเลิกบิล: <strong>{order.discount_snapshot.cancelled_by_name}</strong> {order.discount_snapshot.cancelled_at && `(${new Date(order.discount_snapshot.cancelled_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                            {order.discount_snapshot?.address_updated_by_name && (
+                              <div>• แก้ไขที่อยู่: <strong className="text-slate-800">{order.discount_snapshot.address_updated_by_name}</strong> {order.discount_snapshot.address_updated_at && `(${new Date(order.discount_snapshot.address_updated_at).toLocaleString('th-TH')})`}</div>
+                            )}
+                          </div>
                           </div>
                         </div>
 
-                        {/* Column 2: Shipping Info & Actions */}
-                        <div className="flex flex-col gap-4">
-                          <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-center">
+                        {/* Column 2: Shipping Info, Deposit & Actions */}
+                        <div className="flex flex-col gap-3">
+                          <div className="bg-white px-3.5 py-3 rounded-xl border border-slate-200">
                             {isStorefrontTakeaway ? (
-                              <div className="text-center space-y-2 py-4">
-                                <div className="mx-auto w-10 h-10 bg-indigo-50 text-indigo-500 rounded-full flex items-center justify-center mb-1">
-                                  <Store className="w-5 h-5" />
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 bg-slate-100 text-slate-600 rounded-lg flex items-center justify-center shrink-0">
+                                    <Store className="w-4 h-4" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-800">ลูกค้ารับสินค้าหน้าร้าน</p>
+                                    <p className="text-[11px] text-slate-500 truncate">{order.shipping_name || 'ไม่ได้ระบุชื่อลูกค้า'}</p>
+                                  </div>
                                 </div>
-                                <p className="text-sm font-bold text-indigo-700">ลูกค้ารับสินค้าหน้าร้าน</p>
-                                <p className="text-xs text-slate-500">กรุณาพิมพ์เอกสารให้ลูกค้าก่อนส่งมอบ</p>
-                                <div className="pt-2">
-                                  {order.can_manage ? (
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        setEditingCustomerOrder(order)
-                                      }}
-                                      className="mx-auto px-2.5 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
-                                    >
-                                      <Edit className="w-3 h-3" /> แก้ไขชื่อลูกค้า / ข้อมูลติดต่อ
-                                    </button>
-                                  ) : (
-                                    <span className="text-[10px] text-slate-400 inline-flex items-center gap-1">
-                                      <Lock className="w-2.5 h-2.5" /> สิทธิ์แก้ไขเฉพาะผู้เปิดบิล
-                                    </span>
-                                  )}
-                                </div>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    if (!order.can_manage) {
+                                      setPermissionAlert({
+                                        actionLabel: 'แก้ไขข้อมูลลูกค้า',
+                                        creatorName: order.creator_name || 'ผู้เปิดบิล',
+                                        orderCode: order.order_code,
+                                      })
+                                      return
+                                    }
+                                    setEditingCustomerOrder(order)
+                                  }}
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                                >
+                                  <Edit className="w-3 h-3" /> แก้ไข
+                                </button>
                               </div>
                             ) : (
                               <>
-                                <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-                                  <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                    <Truck className="w-4 h-4 text-emerald-500" /> ข้อมูลจัดส่งลูกค้า
+                                <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
+                                  <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <Truck className="w-3.5 h-3.5 text-slate-500" /> ข้อมูลจัดส่งลูกค้า
                                   </h3>
-                                  {order.can_manage ? (
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        setEditingCustomerOrder(order)
-                                      }}
-                                      className="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                      title="แก้ไขชื่อผู้รับ, เบอร์โทร, และที่อยู่จัดส่ง"
-                                    >
-                                      <Edit className="w-3.5 h-3.5" /> แก้ไขข้อมูลผู้รับ
-                                    </button>
-                                  ) : (
-                                    <span className="px-2 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-md flex items-center gap-1">
-                                      <Lock className="w-3 h-3" /> เฉพาะผู้เปิดบิล
-                                    </span>
-                                  )}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      if (!order.can_manage) {
+                                        setPermissionAlert({
+                                          actionLabel: 'แก้ไขข้อมูลจัดส่งลูกค้า',
+                                          creatorName: order.creator_name || 'ผู้เปิดบิล',
+                                          orderCode: order.order_code,
+                                        })
+                                        return
+                                      }
+                                      setEditingCustomerOrder(order)
+                                    }}
+                                    className="px-2 py-1 text-[11px] font-semibold text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                                  >
+                                    <Edit className="w-3 h-3" /> แก้ไข
+                                  </button>
                                 </div>
-                                <div className="space-y-3 text-sm text-slate-600">
-                                  <p><span className="font-semibold text-slate-700">ชื่อผู้รับ:</span> {order.shipping_name || '-'}</p>
-                                  <p><span className="font-semibold text-slate-700">เบอร์โทร:</span> {order.shipping_phone || '-'}</p>
-                                  <p className="leading-relaxed">
-                                    <span className="font-semibold text-slate-700 block mb-1">ที่อยู่จัดส่ง:</span>
-                                    {order.shipping_address || '-'}
-                                  </p>
+                                <div className="space-y-1.5 text-xs text-slate-600">
+                                  <p><span className="font-semibold text-slate-700">ผู้รับ:</span> {order.shipping_name || '-'}</p>
+                                  <p><span className="font-semibold text-slate-700">โทร:</span> {order.shipping_phone || '-'}</p>
+                                  <p className="leading-relaxed"><span className="font-semibold text-slate-700">ที่อยู่:</span> {order.shipping_address || '-'}</p>
 
                                   {hasCoordinates && (
-                                    <div className="mt-3 pt-3 border-t border-dashed border-slate-200">
-                                      <p className="font-semibold text-slate-700 text-xs mb-2 flex items-center gap-1">
-                                        <MapPin className="w-3.5 h-3.5 text-emerald-500" /> แผนที่และพิกัดจัดส่ง
-                                      </p>
-
-                                      <div className="w-full h-32 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 mb-2 relative shadow-inner">
+                                    <div className="mt-2 pt-2 border-t border-slate-100 space-y-2">
+                                      <div className="w-full h-28 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 relative">
                                         <iframe
                                           title="Mini Map Preview"
                                           width="100%"
@@ -883,20 +883,14 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
                                           className="pointer-events-none"
                                         />
                                       </div>
-
-                                      <div className="bg-emerald-50 border border-emerald-100 p-2.5 rounded-lg flex flex-col gap-2">
-                                        <p className="text-[10px] text-emerald-700 font-mono font-medium text-center truncate">
-                                          {order.latitude}, {order.longitude}
-                                        </p>
-                                        <a
-                                          href={`https://www.google.com/maps/dir/?api=1&destination=${order.latitude},${order.longitude}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="w-full py-2 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                                        >
-                                          <Navigation className="w-3.5 h-3.5" /> นำทาง (Google Maps)
-                                        </a>
-                                      </div>
+                                      <a
+                                        href={`https://www.google.com/maps/dir/?api=1&destination=${order.latitude},${order.longitude}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="w-full py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                                      >
+                                        <Navigation className="w-3.5 h-3.5" /> นำทาง (Google Maps)
+                                      </a>
                                     </div>
                                   )}
                                 </div>
@@ -904,163 +898,43 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
                             )}
                           </div>
 
-                          {/* 🎟️ ข้อมูลคูปองส่วนลด (ถ้ามี) */}
+                          {/* ข้อมูลคูปองส่วนลด (ถ้ามี) */}
                           {order.discount_snapshot?.coupon && (
-                            <div className="p-3 bg-purple-50/80 border border-purple-200/80 rounded-xl text-xs space-y-1 mt-2">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-purple-900 flex items-center gap-1.5">
-                                  🎟️ ใช้โค้ดส่วนลด: <span className="font-mono font-black">{order.discount_snapshot.coupon.code}</span>
-                                </span>
-                                <span className="font-black text-purple-700 bg-white px-2 py-0.5 rounded-md border border-purple-200">
-                                  -฿{Number(order.discount_snapshot.coupon.discount_amount ?? order.discount_snapshot.coupon.discountAmount ?? order.discount_snapshot.coupon.amount ?? 0).toLocaleString()}
-                                </span>
-                              </div>
-                              {(order.discount_snapshot.coupon.partner_company || order.discount_snapshot.coupon.lead_sales || order.discount_snapshot.coupon.partner_sales) && (
-                                <div className="flex flex-wrap gap-1.5 text-[10px] text-purple-800 pt-0.5">
-                                  {order.discount_snapshot.coupon.partner_company && (
-                                    <span className="bg-purple-100/70 px-1.5 py-0.5 rounded font-medium">
-                                      🏢 คู่ค้า: {order.discount_snapshot.coupon.partner_company}
-                                    </span>
-                                  )}
-                                  {(order.discount_snapshot.coupon.lead_sales || order.discount_snapshot.coupon.partner_sales) && (
-                                    <span className="bg-purple-100/70 px-1.5 py-0.5 rounded font-medium">
-                                      👤 เซลล์: {order.discount_snapshot.coupon.lead_sales || order.discount_snapshot.coupon.partner_sales}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                              <p className="text-[10px] text-purple-600 font-medium">
-                                {order.status === 'PENDING' 
-                                  ? '⏳ สิทธิ์คูปองจะถูกนับใช้งาน (used_count +1) เมื่อกด "ยืนยันรับชำระเงิน & ตัดสต็อก" สำเร็จ' 
-                                  : '✓ บิลนี้ชำระเงินสำเร็จแล้ว และได้นับการใช้สิทธิ์คูปองเรียบร้อย'}
-                              </p>
+                            <div className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs flex items-center justify-between">
+                              <span className="text-slate-600 font-medium">
+                                คูปอง: <span className="font-mono font-bold text-slate-900">{order.discount_snapshot.coupon.code}</span>
+                              </span>
+                              <span className="font-bold text-rose-600 tabular-nums">
+                                -฿{Number(order.discount_snapshot.coupon.discount_amount ?? order.discount_snapshot.coupon.discountAmount ?? order.discount_snapshot.coupon.amount ?? 0).toLocaleString()}
+                              </span>
                             </div>
                           )}
 
-                          {/* 🛡️ บันทึกประวัติผู้ดำเนินการ (Audit Trail - ตรวจสอบได้ว่าใครกดยืนยัน) */}
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5 mt-2">
-                            <div className="font-bold text-slate-700 flex items-center justify-between border-b border-slate-200/60 pb-1">
-                              <span className="flex items-center gap-1.5">
-                                <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
-                                ประวัติผู้ทำรายการ (ใครกดยืนยัน)
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-mono">
-                                {order.status === 'COMPLETED'
-                                  ? 'ปิดงานแล้ว'
-                                  : order.status === 'CANCELLED'
-                                  ? 'ยกเลิกแล้ว'
-                                  : order.status === 'PROCESSING'
-                                  ? (needsBalanceBeforeComplete ? 'มัดจำแล้ว (ตัดสต็อกแล้ว)' : isDepositBill ? 'ชำระครบแล้ว (รอส่งมอบ)' : 'ตัดสต็อกแล้ว')
-                                  : (isDepositBill && hasDepositSlip
-                                      ? 'แนบสลิปมัดจำแล้ว (รอยืนยัน)'
-                                      : isDepositBill
-                                      ? 'รอรับเงินมัดจำ'
-                                      : hasDepositSlip
-                                      ? 'แนบสลิปแล้ว (รอยืนยัน)'
-                                      : 'รอชำระเงิน')}
-                              </span>
+                          {isDepositBill && (
+                            <div className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs divide-y divide-slate-100">
+                              <div className="flex items-center justify-between gap-2 pb-1.5">
+                                <span className="text-slate-600 font-medium">มัดจำ ({Number(order.discount_snapshot?.deposit_percent || 50)}%)</span>
+                                <div className="flex items-center gap-2 tabular-nums">
+                                  <span className={`text-[10.5px] font-semibold ${isDepositPaid ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                    {isDepositPaid ? 'รับแล้ว' : hasDepositSlip ? 'รอตรวจสลิป' : 'รอชำระ'}
+                                  </span>
+                                  <span className="font-bold text-slate-900">฿{depAmt.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-1.5">
+                                <span className="text-slate-600 font-medium">ยอดคงเหลือ</span>
+                                <div className="flex items-center gap-2 tabular-nums">
+                                  <span className={`text-[10.5px] font-semibold ${isBalancePaid ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                    {isBalancePaid ? 'ชำระครบ' : hasBalanceSlip ? 'รอตรวจสลิป' : 'ค้างชำระ'}
+                                  </span>
+                                  <span className="font-bold text-slate-900">฿{remBal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-600 space-y-1 pt-0.5">
-                              <div>• ผู้เปิดบิล (Quotation): <strong className="text-slate-800">{order.creator_name || 'ไม่ระบุ'}</strong> ({new Date(order.created_at).toLocaleString('th-TH')})</div>
-                              
-                              {order.discount_snapshot?.approved_by_name && (
-                                <div className="text-emerald-700">
-                                  • กดยืนยันรับเงิน & ตัดสต็อกโดย: <strong className="text-emerald-900">{order.discount_snapshot.approved_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.approved_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                                    {order.discount_snapshot.approved_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.approved_at && `เมื่อ ${new Date(order.discount_snapshot.approved_at).toLocaleString('th-TH')}`}
-                                </div>
-                              )}
-
-                              {order.discount_snapshot?.delivered_by_name && (
-                                <div className="text-blue-700">
-                                  • กดยืนยันส่งมอบสินค้าโดย: <strong className="text-blue-900">{order.discount_snapshot.delivered_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.delivered_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`}>
-                                    {order.discount_snapshot.delivered_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.delivered_at && `เมื่อ ${new Date(order.discount_snapshot.delivered_at).toLocaleString('th-TH')}`}
-                                </div>
-                              )}
-
-                              {order.discount_snapshot?.cancelled_by_name && (
-                                <div className="text-rose-700">
-                                  • กดยกเลิกบิลโดย: <strong className="text-rose-900">{order.discount_snapshot.cancelled_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.cancelled_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>
-                                    {order.discount_snapshot.cancelled_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.cancelled_at && `เมื่อ ${new Date(order.discount_snapshot.cancelled_at).toLocaleString('th-TH')}`}{' '}
-                                  {order.discount_snapshot.cancel_reason && `(เหตุผล: ${order.discount_snapshot.cancel_reason})`}
-                                </div>
-                              )}
-
-                              {order.discount_snapshot?.address_updated_by_name && (
-                                <div className="text-amber-700">
-                                  • แก้ไขที่อยู่จัดส่งโดย: <strong className="text-amber-900">{order.discount_snapshot.address_updated_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.address_updated_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-amber-100 text-amber-800'}`}>
-                                    {order.discount_snapshot.address_updated_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.address_updated_at && `เมื่อ ${new Date(order.discount_snapshot.address_updated_at).toLocaleString('th-TH')}`}
-                                </div>
-                              )}
-
-                              {order.discount_snapshot?.slip_uploaded_by_name && (
-                                <div className="text-slate-600">
-                                  • แนบสลิป{order.discount_snapshot?.is_deposit_order || order.discount_snapshot?.is_slab_order ? 'มัดจำ' : ''}โดย: <strong className="text-slate-900">{order.discount_snapshot.slip_uploaded_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.slip_uploaded_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-800'}`}>
-                                    {order.discount_snapshot.slip_uploaded_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.slip_uploaded_at && `เมื่อ ${new Date(order.discount_snapshot.slip_uploaded_at).toLocaleString('th-TH')}`}
-                                </div>
-                              )}
-
-                              {order.discount_snapshot?.balance_slip_uploaded_by_name && (
-                                <div className="text-slate-600">
-                                  • แนบสลิปยอดคงเหลือโดย: <strong className="text-slate-900">{order.discount_snapshot.balance_slip_uploaded_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.balance_slip_uploaded_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-800'}`}>
-                                    {order.discount_snapshot.balance_slip_uploaded_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.balance_slip_uploaded_at && `เมื่อ ${new Date(order.discount_snapshot.balance_slip_uploaded_at).toLocaleString('th-TH')}`}
-                                </div>
-                              )}
-
-                              {order.discount_snapshot?.balance_paid_by_name && (
-                                <div className="text-emerald-700">
-                                  • ยืนยันรับยอดคงเหลือโดย: <strong className="text-emerald-900">{order.discount_snapshot.balance_paid_by_name}</strong>{' '}
-                                  <span className={`px-1 py-0.2 rounded text-[9px] font-bold ${order.discount_snapshot.balance_paid_by_role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                                    {order.discount_snapshot.balance_paid_by_role === 'admin' ? '👑 แอดมิน' : 'เซลล์'}
-                                  </span>{' '}
-                                  {order.discount_snapshot.balance_paid_at && `เมื่อ ${new Date(order.discount_snapshot.balance_paid_at).toLocaleString('th-TH')}`}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                                {isDepositBill && (
-                                  <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-lg text-xs space-y-1.5">
-                                    <div className="flex items-center justify-between gap-2 font-bold text-amber-900">
-                                      <span>ยอดมัดจำ ({Number(order.discount_snapshot?.deposit_percent || 50)}%)</span>
-                                      <div className="flex items-center gap-1.5">
-                                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${isDepositPaid ? 'bg-emerald-100 text-emerald-800' : hasDepositSlip ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}`}>
-                                          {isDepositPaid ? '✅ มัดจำแล้ว (ตัดสต็อกแล้ว)' : hasDepositSlip ? '📎 แนบสลิปแล้ว · รอกดยืนยัน' : '⏳ รอรับมัดจำ'}
-                                        </span>
-                                        <span>฿{depAmt.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2 font-bold text-slate-700">
-                                      <span>ยอดคงเหลือที่ต้องชำระ</span>
-                                      <div className="flex items-center gap-1.5">
-                                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${isBalancePaid ? 'bg-emerald-100 text-emerald-800' : hasBalanceSlip ? 'bg-teal-100 text-teal-800' : 'bg-rose-100 text-rose-700'}`}>
-                                          {isBalancePaid ? '✅ ชำระครบแล้ว' : hasBalanceSlip ? '📎 แนบสลิปแล้ว · รอกดยืนยัน' : '⏳ ค้างชำระ'}
-                                        </span>
-                                        <span>฿{remBal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
+                          )}
 
                                 {/* Action Buttons */}
-                                <div className="space-y-2 pt-2">
+                                <div className="space-y-2">
                                   {activeTab === 'cancelled' || order.status === 'CANCELLED' ? (
                                     <div className="w-full py-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-not-allowed">
                                       <XCircle className="w-4 h-4" /> บิลนี้ถูกยกเลิกแล้ว
@@ -1206,9 +1080,17 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
                               </button>
                             </div>
 
-                            {order.status === 'PENDING' && order.can_manage && (
+                            {order.status === 'PENDING' && (
                               <button
                                 onClick={() => {
+                                  if (!order.can_manage) {
+                                    setPermissionAlert({
+                                      actionLabel: 'แก้ไขบิล (เพิ่ม/ลดสินค้า)',
+                                      creatorName: order.creator_name || 'ผู้เปิดบิล',
+                                      orderCode: order.order_code,
+                                    })
+                                    return
+                                  }
                                   const isSaleRole = window.location.pathname.startsWith('/sale')
                                   const posUrl = isSaleRole ? `/sale/pos?edit=${order.order_code}` : `/manager/pos?edit=${order.order_code}`
                                   window.location.href = posUrl
@@ -1333,6 +1215,39 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
         onClose={() => setEditingCustomerOrder(null)}
         onSuccess={handleCustomerUpdated}
       />
+
+      {/* 🔒 Modal แจ้งเตือนสิทธิ์การแก้ไข */}
+      {permissionAlert && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPermissionAlert(null)}
+        >
+          <div
+            className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-xl p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">ไม่มีสิทธิ์{permissionAlert.actionLabel}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">บิลเลขที่ {permissionAlert.orderCode}</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-3">
+              สิทธิ์ในการแก้ไขรายการนี้สงวนไว้เฉพาะ <strong className="text-slate-900">{permissionAlert.creatorName}</strong> (ผู้เปิดบิล) หรือ <strong className="text-slate-900">Admin</strong> เท่านั้น เพื่อป้องกันข้อผิดพลาดข้ามพนักงานครับ
+            </p>
+            <button
+              type="button"
+              onClick={() => setPermissionAlert(null)}
+              className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+            >
+              รับทราบ
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

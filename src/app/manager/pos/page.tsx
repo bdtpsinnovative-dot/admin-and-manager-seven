@@ -226,6 +226,16 @@ export default function ManagerPOSPage() {
   const [isConfirmingClear, setIsConfirmingClear] = useState(false)
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false)
   const [isPreviewQuoteOpen, setIsPreviewQuoteOpen] = useState(false)
+  const [cardSize, setCardSize] = useState<'sm' | 'md' | 'lg'>('md')
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('pos_card_size')
+      if (saved === 'sm' || saved === 'md' || saved === 'lg') {
+        setCardSize(saved)
+      }
+    } catch {}
+  }, [])
 
   const [saleMode, setSaleMode] = useState<'TAKE_AWAY' | 'DELIVERY'>('TAKE_AWAY')
 
@@ -2074,7 +2084,7 @@ export default function ManagerPOSPage() {
   if (loadingDb) return <div className="min-h-screen flex items-center justify-center font-bold text-slate-500 bg-[#F4F7F9]">กำลังโหลดข้อมูลคลังสินค้า...</div>
 
   return (
-    <div className="min-h-screen bg-[#F4F7F9] p-0 md:p-6 mt-[-80px] md:mt-0 font-sans relative select-none">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#F4F7F9] p-0 mt-[-80px] md:mt-0 font-sans relative select-none">
 
       {/* 🧭 ลิ้นชักเมนูด้านซ้าย */}
       <div className={`fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-2xl flex flex-col overflow-hidden transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
@@ -2183,121 +2193,82 @@ export default function ManagerPOSPage() {
       />
 
       {/* โครงสร้างเนื้อหาหลัก */}
-      <div className="max-w-[1600px] w-full mx-auto flex flex-col xl:flex-row gap-4 xl:gap-6 items-start min-w-0">
+      <div className="w-full mx-auto flex flex-col xl:flex-row gap-3 xl:gap-4 items-start min-w-0">
 
         <div className="flex-1 min-w-0 w-full flex flex-col gap-3 sm:gap-4">
-          <div className="bg-white p-3 sm:p-4 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-100 flex flex-col gap-2.5 w-full sticky top-0 md:top-3 z-20">
-            {/* Row 0: แถบเลือกแคตตาล็อกหลัก (PROPS vs FURNITURE vs ZENSLABS) + ปุ่มตะกร้าด่วนสำหรับ iPad/Tablet */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => handleSwitchCatalog('PROP')}
-                  className={`px-3 sm:px-4 py-2 rounded-xl sm:rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer shrink-0 ${
-                    catalogType === 'PROP'
-                      ? 'bg-[#1E293B] text-white shadow-xs'
-                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>พรอพ (PROPS)</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                    catalogType === 'PROP' ? 'bg-white/15 text-white' : 'bg-slate-200/80 text-slate-600'
-                  }`}>
-                    {totalCount.toLocaleString()}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSwitchCatalog('FURNITURE')}
-                  className={`px-3 sm:px-4 py-2 rounded-xl sm:rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer shrink-0 ${
-                    catalogType === 'FURNITURE'
-                      ? 'bg-[#1E293B] text-white shadow-xs'
-                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
-                  }`}
-                >
-                  <Armchair className="w-3.5 h-3.5" />
-                  <span>เฟอร์นิเจอร์ (EMBER & ASH)</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                    catalogType === 'FURNITURE' ? 'bg-white/15 text-white' : 'bg-slate-200/80 text-slate-600'
-                  }`}>
-                    {furnitureCatalogCount > 0 ? furnitureCatalogCount.toLocaleString() : '833'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSwitchCatalog('SLAB')}
-                  className={`px-3 sm:px-4 py-2 rounded-xl sm:rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer shrink-0 ${
-                    catalogType === 'SLAB'
-                      ? 'bg-[#1E293B] text-white shadow-xs'
-                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>แผ่นไม้ / สแลป (ZENSLABS)</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                    catalogType === 'SLAB' ? 'bg-white/15 text-white' : 'bg-slate-200/80 text-slate-600'
-                  }`}>
-                    {slabsCatalogCount > 0 ? slabsCatalogCount.toLocaleString() : '1,032'}
-                  </span>
-                </button>
-
-                {loadingCatalog && (
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200 font-bold shrink-0">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
-                    <span className="hidden sm:inline">กำลังดึงแคตตาล็อก...</span>
-                  </div>
-                )}
-              </div>
-
-              {/* ปุ่มเปิดตะกร้าด่วนบนแถบหัวเว็บสำหรับ iPad / Tablet (< xl) */}
-              <button
-                type="button"
-                onClick={() => setIsMobileCartOpen(true)}
-                className="xl:hidden flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#1E293B] hover:bg-slate-800 text-white text-xs font-bold shadow-xs shrink-0 cursor-pointer active:scale-95 transition-all"
-              >
-                <Receipt className="w-3.5 h-3.5 text-slate-300" />
-                <span className="hidden sm:inline">สรุปบิล</span>
-                <span className="bg-white/20 text-white px-1.5 py-0.5 rounded-full text-[10px] font-black">
-                  {cart.length}
-                </span>
-                {cart.length > 0 && (
-                  <span className="hidden md:inline font-mono text-[11px] text-slate-200 border-l border-white/20 pl-2">
-                    ฿{grandTotal.toLocaleString()}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {/* Row 1: เครื่องมือหลัก, ปุ่มหมวดหมู่, สินค้านอก, ค้นหา, รีเฟรช — จัดเรียงบรรทัดเดียวบน iPad และ Desktop */}
-            <div className="flex flex-wrap md:flex-nowrap gap-2 items-center justify-between w-full">
-              <div className="flex items-center gap-2 shrink-0">
+          <div className="sticky top-0 z-20 bg-[#F4F7F9] pt-2 pb-1 -mt-2">
+          <div className="bg-white p-2 sm:px-3 sm:py-2.5 rounded-2xl shadow-xs border border-slate-100 flex flex-col gap-2 w-full">
+            {/* แถวเดียวรวมบนจอใหญ่ (xl+), บน iPad แบ่งเป็น 2 แถวพอดีไม่บีบช่องค้นหา */}
+            <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 w-full">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 w-full xl:w-auto">
                 {/* ปุ่ม Hamburger สำหรับมือถือ */}
                 <button
                   type="button"
                   onClick={() => {
                     window.dispatchEvent(new Event("open-mobile-menu"));
                   }}
-                  className="flex md:hidden p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full transition-all cursor-pointer shadow-xs shrink-0"
+                  className="flex md:hidden p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full transition-all cursor-pointer shadow-xs shrink-0"
                   title="เปิดเมนูหลัก"
                 >
-                  <Menu className="w-4 h-4" />
+                  <Menu className="w-3.5 h-3.5" />
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCatalog('PROP')}
+                  title="พรอพ (PROPS)"
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
+                    catalogType === 'PROP'
+                      ? 'bg-[#1E293B] text-white shadow-xs'
+                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                  }`}
+                >
+                  <Package className="w-3 h-3" />
+                  <span>พรอพ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCatalog('FURNITURE')}
+                  title="เฟอร์นิเจอร์ (EMBER & ASH)"
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
+                    catalogType === 'FURNITURE'
+                      ? 'bg-[#1E293B] text-white shadow-xs'
+                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                  }`}
+                >
+                  <Armchair className="w-3 h-3" />
+                  <span>เฟอร์ฯ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCatalog('SLAB')}
+                  title="แผ่นไม้ / สแลป (ZENSLABS)"
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
+                    catalogType === 'SLAB'
+                      ? 'bg-[#1E293B] text-white shadow-xs'
+                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                  }`}
+                >
+                  <Layers className="w-3 h-3" />
+                  <span>สแลป</span>
+                </button>
+
+                <span className="hidden lg:block w-px h-5 bg-slate-200 mx-0.5 shrink-0" />
 
                 {/* ปุ่มหมวดหมู่ */}
                 <button
                   onClick={() => setIsSidebarOpen(true)}
-                  className="bg-slate-100 text-slate-700 font-bold text-xs px-3.5 py-2 rounded-full hover:bg-slate-200 transition-all flex items-center justify-center gap-1.5 shadow-2xs max-w-[180px] sm:max-w-[220px] truncate cursor-pointer shrink-0"
+                  className="bg-slate-100 text-slate-700 font-bold text-[11px] px-2.5 py-1.5 rounded-full hover:bg-slate-200 transition-all flex items-center justify-center gap-1 shadow-2xs max-w-[140px] truncate cursor-pointer shrink-0"
                 >
-                  <FolderOpen className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                  <FolderOpen className="w-3 h-3 shrink-0 text-slate-500" />
                   <span className="truncate">
                     {catalogType === 'SLAB'
-                      ? `เนื้อไม้ (${selectedWoodMaterial === 'ALL' ? 'ทั้งหมด' : selectedWoodMaterial})`
+                      ? (selectedWoodMaterial === 'ALL' ? 'เนื้อไม้' : selectedWoodMaterial)
                       : catalogType === 'FURNITURE'
-                        ? `หมวด (${selectedCategory === 'ALL' ? 'ทั้งหมด' : selectedCategory})`
-                        : `หมวดหมู่ ${selectedCategory !== 'ALL' ? `(${selectedCategory.split(' ').pop()})` : ''}`}
+                        ? (selectedCategory === 'ALL' ? 'หมวดหมู่' : selectedCategory)
+                        : (selectedCategory !== 'ALL' ? selectedCategory.split(' ').pop() : 'หมวดหมู่')}
                   </span>
                 </button>
 
@@ -2305,42 +2276,48 @@ export default function ManagerPOSPage() {
                 <button
                   type="button"
                   onClick={() => setIsExternalModalOpen(true)}
-                  className="px-3.5 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 bg-[#1E293B] hover:bg-slate-800 text-white shadow-xs active:scale-95"
+                  className="px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 bg-[#1E293B] hover:bg-slate-800 text-white shadow-xs active:scale-95"
                   title="เพิ่มสินค้านอกแคตตาล็อก หรือเลือกสินค้าเฟอร์นิเจอร์"
                 >
-                  <Armchair className="w-3.5 h-3.5 text-slate-300" />
-                  <span>+ สินค้านอก / เฟอร์</span>
+                  <Armchair className="w-3 h-3 text-slate-300" />
+                  <span>+ สินค้านอก</span>
                 </button>
 
                 {catalogType === 'PROP' && sets.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSelectedCategory(prev => prev === 'SETS' ? 'ALL' : 'SETS')}
-                    className={`px-3.5 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-2xs ${
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs ${
                       selectedCategory === 'SETS'
                         ? 'bg-[#1E293B] text-white shadow-xs'
                         : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
+                    title="สินค้าจัดเซ็ต"
                   >
-                    <Layers className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">สินค้าจัดเซ็ต</span>
-                    <span>({sets.length})</span>
+                    <Layers className="w-3 h-3" />
+                    <span>จัดเซ็ต</span>
                   </button>
+                )}
+
+                {loadingCatalog && (
+                  <div className="flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100 px-2 py-1 rounded-full border border-slate-200 font-bold shrink-0">
+                    <Loader2 className="w-3 h-3 animate-spin text-slate-500" />
+                  </div>
                 )}
               </div>
 
-              {/* ช่องค้นหา + ปุ่มรีโหลดข้อมูล */}
-              <div className="flex items-center gap-2 flex-1 min-w-[200px] w-full md:w-auto justify-end">
-                <div className="flex-1 md:max-w-md relative min-w-0">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              {/* ช่องค้นหา + ปุ่มรีโหลดข้อมูล + ปุ่มปรับขนาด (ไม่แสดงปุ่มตะกร้าซ้ำกับปุ่มลอยมุมขวาล่าง) */}
+              <div className="flex items-center gap-1.5 flex-1 min-w-[220px] w-full xl:w-auto justify-end">
+                <div className="flex-1 relative min-w-0">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     placeholder={
                       catalogType === 'SLAB'
-                        ? "ค้นหาแผ่นไม้ (SKU, Barcode, ZLB, ขนาด, ไม้วอลนัท...)"
+                        ? "ค้นหาแผ่นไม้ (SKU, Barcode, ZLB...)"
                         : catalogType === 'FURNITURE'
-                          ? "ค้นหาเฟอร์นิเจอร์ (SKU, Barcode, เก้าอี้, โต๊ะ...)"
-                          : (selectedCategory === 'SETS' ? "ค้นหาชื่อเซ็ต หรือหมวด..." : "ค้นหาชื่อสินค้า, SKU หรือ Barcode...")
+                          ? "ค้นหาเฟอร์นิเจอร์..."
+                          : (selectedCategory === 'SETS' ? "ค้นหาชื่อเซ็ต..." : "ค้นหาชื่อ, SKU, Barcode...")
                     }
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -2365,21 +2342,21 @@ export default function ManagerPOSPage() {
                         }
                       }
                     }}
-                    className="w-full pl-9 pr-9 py-2 bg-slate-50 border border-slate-200/80 rounded-full text-xs text-slate-800 outline-none focus:bg-white focus:border-slate-400 focus:ring-2 focus:ring-slate-200 transition-all"
+                    className="w-full pl-8 pr-8 py-1.5 bg-slate-50 border border-slate-200/80 rounded-full text-[11px] text-slate-800 outline-none focus:bg-white focus:border-slate-400 focus:ring-2 focus:ring-slate-200 transition-all"
                   />
                   {searchQuery && !isSearching && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                       title="ล้างคำค้นหา"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                   {isSearching && (
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                    <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     </div>
                   )}
                 </div>
@@ -2396,14 +2373,39 @@ export default function ManagerPOSPage() {
                     }
                   }}
                   disabled={loadingDb || loadingCatalog}
-                  className="flex items-center gap-1.5 px-2.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-full disabled:opacity-50 transition-all cursor-pointer shadow-2xs shrink-0"
+                  className="flex items-center gap-1 px-2 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-full disabled:opacity-50 transition-all cursor-pointer shadow-2xs shrink-0"
                   title={lastUpdated ? `อัปเดตล่าสุด: ${lastUpdated.toLocaleString('th-TH')}` : 'รีโหลดข้อมูลสินค้าและสต็อกสดจากคลัง'}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${(loadingDb || loadingCatalog) ? 'animate-spin text-slate-400' : ''}`} />
+                  <RefreshCw className={`w-3 h-3 ${(loadingDb || loadingCatalog) ? 'animate-spin text-slate-400' : ''}`} />
                   <span className="hidden 2xl:inline text-[10px] font-bold text-slate-600">
                     {lastUpdated ? lastUpdated.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : 'รีเฟรช'}
                   </span>
                 </button>
+
+                {/* ปุ่มปรับขนาดการ์ดสินค้า: เล็ก / กลาง / ใหญ่ */}
+                <div className="hidden sm:flex items-center bg-slate-100 border border-slate-200/80 rounded-full p-0.5 shrink-0" title="ปรับขนาดการ์ดสินค้า">
+                  {([
+                    { id: 'sm', label: 'เล็ก' },
+                    { id: 'md', label: 'กลาง' },
+                    { id: 'lg', label: 'ใหญ่' },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setCardSize(opt.id)
+                        try { localStorage.setItem('pos_card_size', opt.id) } catch {}
+                      }}
+                      className={`px-2 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer ${
+                        cardSize === opt.id
+                          ? 'bg-[#1E293B] text-white shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -2563,6 +2565,7 @@ export default function ManagerPOSPage() {
                 )}
               </div>
             )}
+          </div>
           </div>
 
           {selectedCategory === 'SETS' ? (
@@ -2735,7 +2738,13 @@ export default function ManagerPOSPage() {
           ) : (
             /* ตารางแสดงสินค้าเดี่ยวปกติ */
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3.5 w-full">
+              <div className={`grid w-full ${
+                cardSize === 'sm'
+                  ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 2xl:grid-cols-8 gap-2'
+                  : cardSize === 'lg'
+                    ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4'
+                    : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6 gap-2.5 sm:gap-3'
+              }`}>
                 {activeProducts.length === 0 && !loadingDb && !loadingCatalog ? (
                   <div className="col-span-full py-16 flex flex-col items-center justify-center text-center">
                     <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center text-slate-400 mb-3">
@@ -2790,9 +2799,9 @@ export default function ManagerPOSPage() {
                       <div
                         key={product.id}
                         onClick={() => handleProductClick(product)}
-                        className="bg-white rounded-[20px] p-2 flex flex-col shadow-xs cursor-pointer border border-slate-200/70 hover:border-slate-400 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group relative"
+                        className="bg-white rounded-2xl overflow-hidden flex flex-col shadow-xs cursor-pointer border border-slate-200/70 hover:border-slate-400 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group relative"
                       >
-                        <div className="relative w-full aspect-square bg-slate-50 rounded-2xl overflow-hidden mb-2 flex items-center justify-center">
+                        <div className="relative w-full aspect-square bg-slate-50 overflow-hidden flex items-center justify-center">
                           {product.image_url ? (
                             <img id={`product-img-${product.id}`} loading="lazy" src={product.image_url} alt={product.name} className="object-cover w-full h-full transition-transform duration-500 group-hover:scale-105" />
                           ) : (
@@ -2822,7 +2831,7 @@ export default function ManagerPOSPage() {
                             </div>
                           )}
                         </div>
-                        <div className="flex flex-col shrink-0 px-1 pb-1">
+                        <div className={`flex flex-col shrink-0 ${cardSize === 'sm' ? 'p-1.5' : cardSize === 'lg' ? 'p-3' : 'p-2.5'}`}>
                           <h3 className="font-bold text-slate-800 text-[10px] sm:text-xs truncate w-full" title={product.name}>
                             {product.name}
                           </h3>
@@ -2838,27 +2847,22 @@ export default function ManagerPOSPage() {
                               <span className="truncate">{product.specs.dimensions}</span>
                             </div>
                           )}
-                          {(product.specs?.material || product.product_sup) && (
-                            <span className="text-[8px] text-slate-400 font-medium uppercase tracking-wider block mt-0.5 leading-none truncate">
-                              {product.specs?.material || product.product_sup}
-                            </span>
-                          )}
-                          <div className="flex items-end justify-between mt-1">
-                            <div className="flex flex-col">
-                              {product.discount_label && (
-                                <div className="flex items-center gap-1 mb-0.5">
-                                  <span className="text-[9px] text-slate-400 line-through">฿{product.original_price.toLocaleString()}</span>
-                                  <span className="text-[8px] bg-slate-100 text-slate-700 border border-slate-200 px-1 rounded font-bold">{product.discount_label}</span>
-                                </div>
-                              )}
-                              {Number(product.price) <= 0 ? (
-                                <div className="text-slate-600 font-bold text-[10px] bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 w-fit">
-                                  ยังไม่ตั้งราคา (0 ฿)
-                                </div>
-                              ) : (
-                                <div className="text-slate-900 font-black text-xs sm:text-sm">฿{product.price.toLocaleString()}</div>
-                              )}
-                            </div>
+                          <div className="flex items-baseline gap-1.5 flex-wrap mt-1.5">
+                            {Number(product.price) <= 0 ? (
+                              <div className="text-slate-600 font-bold text-[10px] bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 w-fit">
+                                ยังไม่ตั้งราคา (0 ฿)
+                              </div>
+                            ) : (
+                              <>
+                                <span className={`font-black text-xs sm:text-sm ${product.discount_label ? 'text-rose-600' : 'text-slate-900'}`}>฿{product.price.toLocaleString()}</span>
+                                {product.discount_label && (
+                                  <>
+                                    <span className="text-[9px] text-slate-400 line-through">฿{product.original_price.toLocaleString()}</span>
+                                    <span className="text-[8px] bg-rose-50 text-rose-600 border border-rose-200 px-1 rounded font-bold">{product.discount_label}</span>
+                                  </>
+                                )}
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -3138,10 +3142,10 @@ export default function ManagerPOSPage() {
               </div>
             )}
 
-          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-col">
+          <div className="mt-auto pt-1.5 border-t border-slate-100 flex flex-col">
             
             {/* ข้อมูลลูกค้าแบบย่อ (ดีไซน์มินิมอล) */}
-            <div className="flex items-center justify-between py-2 border-b border-slate-200/60 text-xs">
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-200/60 text-xs">
               <div className="flex flex-col min-w-0">
                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
                   {customerType === 'CORPORATE' ? (
@@ -3193,15 +3197,15 @@ export default function ManagerPOSPage() {
 
             {/* รูปแบบการชำระเงิน & โค้ดลด (สำหรับ TERRA / บิลทั่วไป) */}
             {!hasSlabInCart && cart.length > 0 && (
-              <div className="my-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2 space-y-2">
-                <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-lg">
+              <div className="my-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-1.5 space-y-1.5">
+                <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-0.5 rounded-lg">
                   <button
                     type="button"
                     onClick={() => {
                       setEnableDeposit(false)
                       setShowCustomDepositInput(false)
                     }}
-                    className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                    className={`py-1 px-2 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${
                       !enableDeposit
                         ? 'bg-white text-slate-900 shadow-xs'
                         : 'text-slate-500 hover:text-slate-700'
@@ -3215,7 +3219,7 @@ export default function ManagerPOSPage() {
                       setEnableDeposit(true)
                       if (!slabDepositPercent) setSlabDepositPercent('50')
                     }}
-                    className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                    className={`py-1 px-2 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${
                       enableDeposit
                         ? 'bg-slate-900 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-800'
@@ -3226,7 +3230,7 @@ export default function ManagerPOSPage() {
                 </div>
 
                 {/* ช่องกรอกโค้ดลด & ส่วนลดพิเศษ (ใช้ได้ทั้งจ่ายเต็ม 100% และมัดจำ 50%) */}
-                <div className="space-y-2 pt-0.5">
+                <div className="space-y-1">
                   {appliedCoupon ? (
                     <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-xs">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -3252,8 +3256,8 @@ export default function ManagerPOSPage() {
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <div className="flex-1 flex items-center bg-white border border-slate-200 focus-within:border-slate-800 rounded-lg px-2.5 py-1.5">
-                        <Ticket className="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0" />
+                      <div className="flex-1 flex items-center bg-white border border-slate-200 focus-within:border-slate-800 rounded-lg px-2 py-1">
+                        <Ticket className="w-3 h-3 text-slate-400 mr-1.5 shrink-0" />
                         <input
                           type="text"
                           value={couponInput}
@@ -3265,14 +3269,14 @@ export default function ManagerPOSPage() {
                             }
                           }}
                           placeholder="กรอกโค้ดลด..."
-                          className="w-full text-xs font-bold text-slate-800 placeholder:font-normal placeholder:text-slate-400 outline-none bg-transparent"
+                          className="w-full text-[11px] font-bold text-slate-800 placeholder:font-normal placeholder:text-slate-400 outline-none bg-transparent"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={() => handleApplyCoupon()}
                         disabled={isValidatingCoupon || !couponInput.trim()}
-                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+                        className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer shrink-0"
                       >
                         {isValidatingCoupon ? '...' : 'ใช้โค้ด'}
                       </button>
@@ -3409,7 +3413,7 @@ export default function ManagerPOSPage() {
               </div>
             ))}
 
-            <div className="space-y-1.5 text-xs font-semibold text-slate-500 mb-4">
+            <div className="space-y-1 text-[11px] font-semibold text-slate-500 mb-1.5">
               <div className="flex justify-between"><span>ยอดรวมสินค้า</span><span>{totalOriginalPrice.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span></div>
               {promotionDiscountAmount > 0 && <div className="flex justify-between text-slate-700"><span>ส่วนลดสินค้า</span><span>- {promotionDiscountAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span></div>}
               {totalSetDiscountAmount > 0 && <div className="flex justify-between text-emerald-700 font-bold"><span>ส่วนลดเซ็ตโปรโมชั่น</span><span>- {totalSetDiscountAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span></div>}
@@ -3482,8 +3486,8 @@ export default function ManagerPOSPage() {
           </div>
           </div>
 
-          <div className="p-4 pt-3 bg-white border-t border-slate-100 shrink-0">
-            <div className="space-y-1.5 text-xs font-semibold text-slate-500 mb-3">
+          <div className="px-4 py-2.5 bg-white border-t border-slate-100 shrink-0">
+            <div className="space-y-1 text-xs font-semibold text-slate-500 mb-2">
               <div className="flex justify-between text-xs font-bold text-slate-800">
                 <span>ยอดสุทธิใบขาย (Grand Total)</span><span className="text-base text-slate-900 font-black">{grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</span>
               </div>
@@ -3654,29 +3658,31 @@ export default function ManagerPOSPage() {
                   <span>ยอดสุทธิของใบเสนอราคาต้องมากกว่า 0 บาท</span>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => setIsPreviewQuoteOpen(true)}
-                disabled={submitting || cart.length === 0}
-                className="w-full py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl font-bold text-xs transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <Eye className="w-4 h-4 text-slate-500" /> ดูตัวอย่างใบเสนอราคา
-              </button>
-              <button
-                onClick={handlePreCheckout}
-                disabled={submitting || cart.length === 0}
-                className="w-full py-3.5 bg-[#1E293B] hover:bg-slate-800 text-white rounded-xl font-bold text-xs transition-all shadow-md shadow-slate-200 disabled:opacity-40 disabled:shadow-none cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                {submitting ? 'กำลังบันทึกข้อมูลออเดอร์...' : (
-                  cart.some(item => !item.price || Number(item.price) <= 0) ? (
-                    <><AlertTriangle className="w-4 h-4" /> มีสินค้า 0 ฿ (ต้องตั้งราคาก่อนสร้างใบเสนอราคา)</>
-                  ) : editOrderId ? (
-                    <><Save className="w-4 h-4" /> บันทึกการแก้ไขบิล</>
-                  ) : (
-                    <><Save className="w-4 h-4" /> สร้างใบเสนอราคา</>
-                  )
-                )}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewQuoteOpen(true)}
+                  disabled={submitting || cart.length === 0}
+                  className="w-full py-2.5 px-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl font-bold text-[11px] sm:text-xs transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <Eye className="w-4 h-4 shrink-0 text-slate-500" /> ตัวอย่างใบเสนอราคา
+                </button>
+                <button
+                  onClick={handlePreCheckout}
+                  disabled={submitting || cart.length === 0}
+                  className="w-full py-2.5 px-2 bg-[#1E293B] hover:bg-slate-800 text-white rounded-xl font-bold text-[11px] sm:text-xs transition-all shadow-md shadow-slate-200 disabled:opacity-40 disabled:shadow-none cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  {submitting ? 'กำลังบันทึก...' : (
+                    cart.some(item => !item.price || Number(item.price) <= 0) ? (
+                      <><AlertTriangle className="w-4 h-4 shrink-0" /> มีสินค้า 0 ฿</>
+                    ) : editOrderId ? (
+                      <><Save className="w-4 h-4 shrink-0" /> บันทึกการแก้ไขบิล</>
+                    ) : (
+                      <><Save className="w-4 h-4 shrink-0" /> สร้างใบเสนอราคา</>
+                    )
+                  )}
+                </button>
+              </div>
             </div>
 
           </div>
@@ -5177,18 +5183,25 @@ export default function ManagerPOSPage() {
       )}
 
       {/* ปุ่มลอยสำหรับมือถือและ iPad (เปิดตะกร้าแบบลิ้นชัก) */}
-      <div className="xl:hidden fixed bottom-6 right-6 z-40">
-        <button 
-          onClick={() => setIsMobileCartOpen(true)} 
-          className="bg-[#1E293B] hover:bg-slate-800 text-white rounded-full px-5 py-3.5 shadow-2xl flex items-center gap-2.5 relative transition-transform active:scale-95 border border-white/10"
+      <div className="xl:hidden fixed bottom-5 right-5 z-40">
+        <button
+          onClick={() => setIsMobileCartOpen(true)}
+          className="bg-[#1E293B]/95 backdrop-blur-md hover:bg-[#1E293B] text-white rounded-full px-4 py-2.5 shadow-xl shadow-slate-900/20 border border-white/15 flex items-center gap-2.5 transition-all active:scale-95 cursor-pointer"
         >
-          <Receipt className="w-5 h-5" />
-          <span className="text-xs font-bold">
-            {cart.length > 0 ? `ตะกร้า (${cart.length}) • ฿${grandTotal.toLocaleString()}` : 'ตะกร้าขาย'}
-          </span>
-          {cart.length > 0 && (
-            <span className="bg-rose-600 text-white text-[10px] font-bold min-w-5 h-5 px-1 rounded-full flex items-center justify-center shadow-xs">
-              {cart.length}
+          <Receipt className="w-4 h-4 text-slate-300 shrink-0" />
+          {cart.length > 0 ? (
+            <>
+              <span className="text-xs font-semibold text-slate-200 whitespace-nowrap">
+                สรุปบิล ({cart.length})
+              </span>
+              <span className="w-px h-3.5 bg-white/20" />
+              <span className="text-xs font-bold text-white tabular-nums whitespace-nowrap">
+                ฿{grandTotal.toLocaleString()}
+              </span>
+            </>
+          ) : (
+            <span className="text-xs font-semibold text-slate-200 whitespace-nowrap">
+              เปิดใบสรุปขาย
             </span>
           )}
         </button>

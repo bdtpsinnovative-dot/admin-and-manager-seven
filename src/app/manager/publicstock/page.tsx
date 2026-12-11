@@ -202,235 +202,210 @@ export default function PublicStockPage() {
   )
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="min-h-screen bg-[#F8FAFC] px-4 py-4 sm:px-6 font-sans text-slate-800 pb-12">
+      <div className="w-full space-y-4">
 
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Package className="w-7 h-7 text-blue-600" />
-            สต็อกสินค้าในร้าน
-          </h1>
-          <p className="text-slate-500 text-sm mt-1">
-            สาขา: <span className="font-bold text-slate-700">{profile?.branch_name}</span>
-            {" · "}<span className="text-slate-400">{lastUpdate}</span>
-          </p>
-        </div>
-        <div className="flex items-center gap-3 self-start">
-          <button
-            onClick={handleExportExcel}
-            disabled={exporting}
-            className="px-5 py-2.5 text-sm font-bold bg-[#107c41] text-white rounded-xl shadow-lg shadow-green-900/20 hover:bg-[#0c5e31] active:scale-95 transition-all flex items-center gap-2 disabled:opacity-50"
-          >
-            {exporting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
-            โหลด Excel
-          </button>
-          <button
-            onClick={fetchData}
-            className="p-2.5 text-slate-400 hover:text-blue-600 transition-colors bg-white border border-slate-200 rounded-xl shadow-sm active:scale-95"
-            title="รีเฟรชข้อมูล"
-          >
-            <RefreshCcw className={`w-5 h-5 ${dataLoading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        {/* Total qty - hero card */}
-        <div className="col-span-2 md:col-span-1 bg-gradient-to-br from-blue-500 to-blue-700 rounded-3xl p-6 text-white shadow-lg shadow-blue-100">
-          <div className="text-xs font-black uppercase tracking-widest opacity-75 mb-2">
-            ยอดรวมทั้งหมดในร้าน
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <Package className="w-5 h-5 text-slate-700" />
+            <h1 className="text-lg font-bold text-slate-900">สต็อกสินค้าในร้าน</h1>
+            <span className="text-xs text-slate-500 border-l border-slate-300 pl-2.5">
+              สาขา: <span className="font-semibold text-slate-700">{profile?.branch_name}</span>
+              {lastUpdate ? <span className="text-slate-400"> · {lastUpdate}</span> : null}
+            </span>
           </div>
-          <div className="text-5xl font-black leading-none">
-            {fmtQty(totalQty)}
-          </div>
-          <div className="text-sm opacity-70 mt-2">ชิ้น</div>
-        </div>
-
-        <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex flex-col justify-between">
-          <div className="text-xs font-black uppercase tracking-widest text-slate-400">
-            จำนวน SKU
-          </div>
-          <div>
-            <div className="text-4xl font-black text-slate-800 mt-2">{stats.totalSku.toLocaleString()}</div>
-            <div className="text-sm text-slate-400 mt-1">รายการสินค้า</div>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              onClick={handleExportExcel}
+              disabled={exporting}
+              className="px-3 py-1.5 text-xs font-semibold bg-[#107c41] text-white rounded-lg hover:bg-[#0c5e31] transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              โหลด Excel
+            </button>
+            <button
+              onClick={fetchData}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors bg-white border border-slate-200 rounded-lg cursor-pointer"
+              title="รีเฟรชข้อมูล"
+            >
+              <RefreshCcw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} />
+              <span>รีเฟรช</span>
+            </button>
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm flex flex-col justify-between">
-          <div className="text-xs font-black uppercase tracking-widest text-slate-400">
-            สต็อกติดลบ
-          </div>
-          <div>
-            <div className={`text-4xl font-black mt-2 ${stats.negativeItems > 0 ? 'text-rose-500' : 'text-slate-800'}`}>
-              {stats.negativeItems.toLocaleString()}
+        {/* Unified KPI Summary Bar */}
+        <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-3 divide-x divide-slate-200">
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-slate-500">ยอดรวมทั้งหมดในร้าน</div>
+            <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+              {fmtQty(totalQty)} <span className="text-xs font-medium text-slate-400">ชิ้น</span>
             </div>
-            <div className="text-sm text-slate-400 mt-1">รายการ</div>
+          </div>
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-slate-500">จำนวน SKU</div>
+            <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+              {stats.totalSku.toLocaleString()} <span className="text-xs font-medium text-slate-400">รายการ</span>
+            </div>
+          </div>
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-slate-500">สต็อกติดลบ</div>
+            <div className={`text-lg font-bold tabular-nums mt-0.5 ${stats.negativeItems > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
+              {stats.negativeItems.toLocaleString()} <span className="text-xs font-medium text-slate-400">รายการ</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Filters */}
-      <div className="bg-white p-5 rounded-[2rem] border border-slate-200 shadow-sm">
-        <div className="flex flex-col md:flex-row gap-4 items-center">
-          <div className="flex-1 relative w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
+        {/* Single-row Filters */}
+        <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-[220px] relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
             <input
               type="text"
               placeholder="ค้นหาชื่อสินค้า, SKU หรือ Barcode..."
-              className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-blue-100 transition-all"
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:bg-white focus:border-slate-400 transition-colors"
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
             />
           </div>
 
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+          <label className="inline-flex items-center gap-2 px-2 py-1 cursor-pointer shrink-0">
             <input
               type="checkbox"
-              className="sr-only peer"
+              className="w-3.5 h-3.5 rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
               checked={onlyNeg}
               onChange={(e) => { setOnlyNeg(e.target.checked); setPage(1) }}
             />
-            <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            <span className="ms-3 text-xs font-bold text-slate-500 uppercase tracking-tight whitespace-nowrap">เฉพาะติดลบ</span>
+            <span className="text-xs font-medium text-slate-600 whitespace-nowrap">เฉพาะติดลบ</span>
           </label>
 
-          <div className="flex gap-2 w-full md:w-auto shrink-0">
-            <button onClick={handleReset} className="flex-1 md:flex-none px-5 py-2.5 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 transition-all">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button onClick={handleReset} className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer">
               ล้างค่า
             </button>
-            <button onClick={handleSearch} className="flex-1 md:flex-none px-7 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-all">
+            <button onClick={handleSearch} className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors cursor-pointer">
               ค้นหา
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Table */}
-      <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-        <div className="overflow-x-auto min-h-[400px]">
-          <table className="min-w-full border-collapse">
-            <thead className="bg-slate-50/50 border-b border-slate-100">
-              <tr className="text-left text-[10px] uppercase tracking-widest text-slate-400 font-black">
-                <th className="px-5 py-4 w-16">รูป</th>
-                <th className="px-5 py-4">ชื่อสินค้า</th>
-                <th className="px-5 py-4">Barcode / SKU</th>
-                <th className="px-5 py-4 text-center">หน่วย</th>
-                <th className="px-5 py-4 text-right">คงเหลือ ↓</th>
-                <th className="px-5 py-4 text-right hidden md:table-cell">อัปเดต</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {dataLoading ? (
-                Array.from({ length: 8 }).map((_, i) => (
-                  <tr key={i} className="animate-pulse">
-                    <td className="px-5 py-3"><div className="w-12 h-12 bg-slate-100 rounded-xl" /></td>
-                    <td className="px-5 py-3"><div className="h-4 w-40 bg-slate-100 rounded" /></td>
-                    <td colSpan={4} />
-                  </tr>
-                ))
-              ) : products.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-20 text-center text-slate-400 italic font-medium">
-                    ไม่พบสินค้าในสต็อก
-                  </td>
+        {/* Table */}
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+          <div className="overflow-x-auto min-h-[360px]">
+            <table className="min-w-full border-collapse text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr className="text-left text-[11px] text-slate-500 font-semibold">
+                  <th className="px-3.5 py-2.5 w-14">รูป</th>
+                  <th className="px-3.5 py-2.5">ชื่อสินค้า</th>
+                  <th className="px-3.5 py-2.5">Barcode / SKU</th>
+                  <th className="px-3.5 py-2.5 text-center">หน่วย</th>
+                  <th className="px-3.5 py-2.5 text-right">คงเหลือ ↓</th>
+                  <th className="px-3.5 py-2.5 text-right hidden md:table-cell">อัปเดต</th>
                 </tr>
-              ) : (
-                products.map((r, idx) => {
-                  const q = r.qty
-                  const isNeg = q < 0
-                  const isOut = q === 0
-                  const isLow = q > 0 && q <= 5
-                  const globalRank = (page - 1) * pageSize + idx + 1
-
-                  return (
-                    <tr key={r.id} className="hover:bg-slate-50 transition-colors group">
-                      {/* Image */}
-                      <td className="px-5 py-3">
-                        <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex items-center justify-center shrink-0">
-                          {r.products?.image_url ? (
-                            <img
-                              src={r.products.image_url}
-                              alt={r.products?.name ?? ""}
-                              className="w-full h-full object-contain p-1"
-                              onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.png" }}
-                            />
-                          ) : (
-                            <Layers className="w-5 h-5 text-slate-200" />
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Name */}
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-2">
-                          {globalRank <= 3 && (
-                            <span className={`text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center text-white shrink-0 ${
-                              globalRank === 1 ? 'bg-yellow-400' : globalRank === 2 ? 'bg-slate-400' : 'bg-amber-600'
-                            }`}>{globalRank}</span>
-                          )}
-                          <div>
-                            <div className="font-bold text-slate-800 text-sm leading-tight">{r.products?.name ?? "Unknown"}</div>
-                            <div className="mt-1">
-                              {isNeg && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-100">Negative</span>}
-                              {isOut && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 border border-slate-200">หมด</span>}
-                              {isLow && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 border border-amber-100">ใกล้หมด</span>}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Barcode / SKU */}
-                      <td className="px-5 py-3">
-                        <div className="flex flex-col gap-0.5 text-xs text-slate-500 font-mono tracking-tighter">
-                          <div className="flex items-center gap-1"><Barcode className="w-3 h-3 text-slate-300 shrink-0"/> {r.products?.barcode || "-"}</div>
-                          <div className="flex items-center gap-1"><Tag className="w-3 h-3 text-slate-300 shrink-0"/> {r.products?.sku || "-"}</div>
-                        </div>
-                      </td>
-
-                      {/* Unit */}
-                      <td className="px-5 py-3 text-center">
-                        <span className="px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-black uppercase text-slate-500">
-                          {r.products?.unit || "PCS"}
-                        </span>
-                      </td>
-
-                      {/* Qty */}
-                      <td className="px-5 py-3 text-right">
-                        <div className={`text-xl font-black ${isNeg ? 'text-rose-500' : isOut ? 'text-slate-300' : isLow ? 'text-amber-500' : 'text-blue-600'}`}>
-                          {fmtQty(q)}
-                        </div>
-                      </td>
-
-                      {/* Updated */}
-                      <td className="px-5 py-3 text-right text-[11px] text-slate-400 font-mono hidden md:table-cell">
-                        {fmtDT(r.updated_at)}
-                      </td>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {dataLoading ? (
+                  Array.from({ length: 8 }).map((_, i) => (
+                    <tr key={i} className="animate-pulse">
+                      <td className="px-3.5 py-2.5"><div className="w-9 h-9 bg-slate-100 rounded-lg" /></td>
+                      <td className="px-3.5 py-2.5"><div className="h-4 w-40 bg-slate-100 rounded" /></td>
+                      <td colSpan={4} />
                     </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                  ))
+                ) : products.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-16 text-center text-slate-400 font-medium">
+                      ไม่พบสินค้าในสต็อก
+                    </td>
+                  </tr>
+                ) : (
+                  products.map((r) => {
+                    const q = r.qty
+                    const isNeg = q < 0
+                    const isOut = q === 0
+                    const isLow = q > 0 && q <= 5
 
-        {/* Pagination */}
-        <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between">
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-            หน้า {page} / {pageAll} ({totalCount.toLocaleString()} รายการ)
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50/80 transition-colors bg-white">
+                        {/* Image */}
+                        <td className="px-3.5 py-2.5">
+                          <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                            {r.products?.image_url ? (
+                              <img
+                                src={r.products.image_url}
+                                alt={r.products?.name ?? ""}
+                                className="w-full h-full object-contain p-0.5"
+                                onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.png" }}
+                              />
+                            ) : (
+                              <Layers className="w-4 h-4 text-slate-300" />
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Name */}
+                        <td className="px-3.5 py-2.5">
+                          <div className="font-semibold text-slate-800 text-xs leading-snug">{r.products?.name ?? "Unknown"}</div>
+                          {(isNeg || isOut || isLow) && (
+                            <div className="mt-0.5">
+                              {isNeg && <span className="text-[10px] font-semibold text-rose-600">ติดลบ</span>}
+                              {isOut && <span className="text-[10px] font-medium text-slate-400">หมด</span>}
+                              {isLow && <span className="text-[10px] font-semibold text-amber-700">ใกล้หมด</span>}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Barcode / SKU */}
+                        <td className="px-3.5 py-2.5">
+                          <div className="flex flex-col gap-0.5 text-[11px] text-slate-500 font-mono">
+                            <div className="flex items-center gap-1"><Barcode className="w-3 h-3 text-slate-300 shrink-0"/> {r.products?.barcode || "-"}</div>
+                            <div className="flex items-center gap-1"><Tag className="w-3 h-3 text-slate-300 shrink-0"/> {r.products?.sku || "-"}</div>
+                          </div>
+                        </td>
+
+                        {/* Unit */}
+                        <td className="px-3.5 py-2.5 text-center">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold uppercase text-slate-600">
+                            {r.products?.unit || "PCS"}
+                          </span>
+                        </td>
+
+                        {/* Qty */}
+                        <td className="px-3.5 py-2.5 text-right tabular-nums">
+                          <div className={`text-sm font-bold ${isNeg ? 'text-rose-600' : isOut ? 'text-slate-300' : isLow ? 'text-amber-700' : 'text-slate-900'}`}>
+                            {fmtQty(q)}
+                          </div>
+                        </td>
+
+                        {/* Updated */}
+                        <td className="px-3.5 py-2.5 text-right text-[11px] text-slate-400 font-mono hidden md:table-cell tabular-nums">
+                          {fmtDT(r.updated_at)}
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="p-2 rounded-lg border border-slate-200 bg-white disabled:opacity-40">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button onClick={() => setPage(p => Math.min(pageAll, p + 1))} disabled={page >= pageAll} className="p-2 rounded-lg border border-slate-200 bg-white disabled:opacity-40">
-              <ChevronRight className="w-4 h-4" />
-            </button>
+
+          {/* Pagination */}
+          <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-200 flex items-center justify-between">
+            <div className="text-xs font-medium text-slate-500 tabular-nums">
+              หน้า {page} / {pageAll} ({totalCount.toLocaleString()} รายการ)
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="p-1.5 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-50 cursor-pointer">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button onClick={() => setPage(p => Math.min(pageAll, p + 1))} disabled={page >= pageAll} className="p-1.5 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-50 cursor-pointer">
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
       {/* Export Options & Progress Modal */}
       {showExportModal && (
@@ -570,6 +545,7 @@ export default function PublicStockPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }

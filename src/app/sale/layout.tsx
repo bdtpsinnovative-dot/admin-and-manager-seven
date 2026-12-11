@@ -71,8 +71,8 @@ export default async function SaleLayout({ children }: { children: React.ReactNo
           />
         </div>
 
-        <main className="flex-1 md:ml-[88px] bg-slate-50/50 min-h-screen transition-all duration-300 print:ml-0 print:p-0 print:bg-white">
-          <div className="w-full pt-16 md:pt-6 pb-8 px-4 md:px-6 lg:px-8 print:p-0 print:max-w-full">
+        <main className="flex-1 min-w-0 overflow-x-hidden md:ml-[88px] bg-slate-50/50 min-h-screen transition-all duration-300 print:ml-0 print:p-0 print:bg-white">
+          <div className="w-full pt-16 md:pt-2 pb-4 px-2 md:px-3 print:p-0 print:max-w-full">
               {children}
           </div>
         </main>

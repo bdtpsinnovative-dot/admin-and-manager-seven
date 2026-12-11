@@ -9,12 +9,14 @@ export default function PaymentSlipViewer({
   orderId,
   orderCode,
   compact = false,
+  buttonMode = false,
   slot = 'deposit',
   label,
 }: {
   orderId: number
   orderCode: string
   compact?: boolean
+  buttonMode?: boolean
   slot?: 'deposit' | 'balance'
   label?: string
 }) {
@@ -38,13 +40,36 @@ export default function PaymentSlipViewer({
   }, [isOpen])
 
   if (loadState === 'missing') {
-    return compact ? (
-      <span className="text-xs font-bold text-slate-300">—</span>
+    return (compact || buttonMode) ? (
+      <span className="text-xs font-medium text-slate-300">—</span>
     ) : null
   }
 
   return (
     <>
+      {buttonMode ? (
+        <button
+          type="button"
+          onClick={event => {
+            event.stopPropagation()
+            if (loadState === 'available') setIsOpen(true)
+          }}
+          disabled={loadState !== 'available'}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[11px] font-medium text-slate-700 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+          aria-label={`ดูสลิปของบิล ${orderCode}`}
+        >
+          <img
+            src={thumbnailUrl}
+            alt=""
+            loading="lazy"
+            onLoad={() => setLoadState('available')}
+            onError={() => setLoadState('missing')}
+            className="hidden"
+          />
+          <ImageIcon className="w-3 h-3 text-slate-400 shrink-0" />
+          <span>{loadState === 'loading' ? '...' : (label || 'ดูสลิป')}</span>
+        </button>
+      ) : (
       <button
         type="button"
         onClick={event => {
@@ -90,6 +115,7 @@ export default function PaymentSlipViewer({
           </span>
         )}
       </button>
+      )}
 
       {isOpen && (
         <div
