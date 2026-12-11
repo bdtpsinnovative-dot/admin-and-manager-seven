@@ -368,7 +368,13 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
     else if (activeTab === 'cancelled') list = tasks.cancelledTasks;
     else list = mergeUniqueOrders([...tasks.myTasks, ...tasks.followUpTasks]);
 
-    if (!isAdminView || !searchQuery.trim()) return list;
+    if (selectedSeller === 'MINE') {
+      list = list.filter((order: any) => Boolean(order.is_creator));
+    } else if (!isAdminView && selectedSeller !== 'ALL') {
+      list = list.filter((order: any) => String(order.user_id || '') === String(selectedSeller));
+    }
+
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.trim().toLowerCase();
     return list.filter((order: any) => {
       const code = String(order.order_code || '').toLowerCase();
@@ -383,7 +389,7 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
       });
       return code.includes(q) || customer.includes(q) || phone.includes(q) || creator.includes(q) || branch.includes(q) || matchItem;
     });
-  }, [activeTab, tasks, searchQuery, isAdminView])
+  }, [activeTab, tasks, searchQuery, selectedSeller, isAdminView])
 
   if (loading && !(isAdminView && branches.length > 0)) return <div className="min-h-screen bg-slate-50 text-slate-500 flex items-center justify-center font-semibold text-sm">กำลังโหลดข้อมูลระบบจัดส่ง...</div>
 
@@ -414,10 +420,10 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
           </button>
         </div>
 
-        {/* Filter Toolbar สำหรับ Admin (สาขา, เซลล์, ค้นหา) */}
-        {isAdminView && (
-          <div className="bg-white px-3 py-2.5 rounded-xl border border-slate-200">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+        {/* Filter Toolbar (สาขาสำหรับ Admin + เซลล์ + ค้นหา) */}
+        <div className="bg-white px-3 py-2.5 rounded-xl border border-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+            {isAdminView && (
               <div className="lg:col-span-4 relative">
                 <div className="relative">
                   <select
@@ -434,42 +440,56 @@ export default function DispatchBoard({ variant = 'sale' }: { variant?: 'admin' 
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
+            )}
 
-              <div className="lg:col-span-4 relative">
-                <div className="relative">
-                  <select
-                    value={selectedSeller}
-                    onChange={e => setSelectedSeller(e.target.value)}
-                    className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-slate-400 text-slate-800 transition-colors appearance-none cursor-pointer"
-                  >
-                    <option value="ALL">พนักงานขายทุกคน ({uniqueSellers.length} ท่าน)</option>
-                    {uniqueSellers.map(s => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+            <div className={`${isAdminView ? 'lg:col-span-4' : 'lg:col-span-5'} relative flex items-center gap-2`}>
+              <div className="relative flex-1">
+                <select
+                  value={selectedSeller}
+                  onChange={e => setSelectedSeller(e.target.value)}
+                  className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-slate-400 text-slate-800 transition-colors appearance-none cursor-pointer"
+                >
+                  <option value="ALL">พนักงานขายทุกคน ({uniqueSellers.length} ท่าน)</option>
+                  {!isAdminView && <option value="MINE">เฉพาะบิลของฉัน</option>}
+                  {uniqueSellers.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+                <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
+              {!isAdminView && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSeller(prev => prev === 'MINE' ? 'ALL' : 'MINE')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
+                    selectedSeller === 'MINE'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  บิลของฉัน
+                </button>
+              )}
+            </div>
 
-              <div className="lg:col-span-4 relative">
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="ค้นหาเลขที่บิล, ชื่อลูกค้า, เบอร์โทร, SKU..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg outline-none focus:border-slate-400 focus:bg-white text-slate-800 transition-colors"
-                  />
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  {searchQuery && (
-                    <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">✕</button>
-                  )}
-                </div>
+            <div className={`${isAdminView ? 'lg:col-span-4' : 'lg:col-span-7'} relative`}>
+              <div className="relative">
+                <input
+                  type="text"
+                  placeholder="ค้นหาเลขที่บิล, ชื่อลูกค้า, เบอร์โทร, SKU..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full text-xs font-medium py-1.5 pl-8 pr-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg outline-none focus:border-slate-400 focus:bg-white text-slate-800 transition-colors"
+                />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">✕</button>
+                )}
               </div>
             </div>
           </div>
-        )}
+        </div>
 
         {/* Underline Tabs Selection */}
         <div className="border-b border-slate-200 flex items-center gap-5 overflow-x-auto text-xs">
