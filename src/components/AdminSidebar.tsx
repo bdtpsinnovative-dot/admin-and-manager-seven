@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "../actions/auth";
@@ -8,46 +9,78 @@ import {
   MapPin, Tag, LogOut, Users, Receipt,
   BarChart3, History, Package, Settings, Frame,
   Layers, ShieldCheck, AlertTriangle, Scale, Activity,
-  Images, Ticket, SlidersHorizontal, Trash2, PackagePlus, Truck
+  Images, Ticket, SlidersHorizontal, Trash2, PackagePlus, Truck, ChevronDown
 } from "lucide-react";
 
+interface SidebarChildItem {
+  name: string;
+  href: string;
+}
+
+interface SidebarItem {
+  name: string;
+  href: string;
+  icon: any;
+  children?: SidebarChildItem[];
+}
+
 // 1. เมนูที่ใช้บ่อย (งานประจำวัน)
-const primaryItems = [
+const primaryItems: SidebarItem[] = [
   { name: "Dashboard",       href: "/dashboard?brand=TERRA",    icon: LayoutDashboard },
   { name: "ประวัติการขายหน้าร้าน", href: "/sales-history", icon: History },
   { name: "มอนิเตอร์ค้างส่ง (Dispatch)", href: "/vanguard-dispatch", icon: Truck },
-  // { name: "สต็อกทุกสาขา",   href: "/stock-all",    icon: Package },
-  // { name: "ประวัติสต็อก",    href: "/stockmovement",icon: History },
-  // { name: "ขายสินค้า (Slab)",href: "/sale_slab",    icon: ShoppingCart },
   { name: "สินค้าทั้งหมด",   href: "/inventory",    icon: Box },
   { name: "รับสินค้าเข้า (Stock In)", href: "/stock-in", icon: PackagePlus },
-  // { name: "เพิ่มสินค้า",     href: "/addproduct",   icon: PlusCircle },
-  // { name: "Props / Decor",   href: "/props",        icon: Frame },
-  // { name: "Props / Decor (ใหม่)", href: "/props-new",   icon: Frame },
-  { name: "Props / Decor",   href: "/propsfina",    icon: Frame },
-  { name: "Props ป้าย 8×2.2", href: "/propsfinatest", icon: Tag },
-  { name: "Props ป้าย 4.3×2 (Test 2)", href: "/propsfinatest2", icon: Tag },
-  { name: "พิมพ์ป้ายราคา (หน้าที่ 2)", href: "/props2", icon: Tag },
+  {
+    name: "Props & ป้ายราคา",
+    href: "/propsfina",
+    icon: Frame,
+    children: [
+      { name: "Props / Decor", href: "/propsfina" },
+      { name: "ป้าย 8×2.2", href: "/propsfinatest" },
+      { name: "ป้าย 4.3×2 (Test 2)", href: "/propsfinatest2" },
+      { name: "ป้ายราคา (หน้าที่ 2)", href: "/props2" },
+    ],
+  },
   { name: "Algorithm",      href: "/algorithm",    icon: Activity },
   { name: "จัดการลอต",       href: "/lots",         icon: Package },
 ];
 
 // 2. เมนูการจัดการและรายงาน
-const secondaryItems = [
-  { name: "จัดการ แกลเลอลี่หน้าเว็ป", href: "/web-gallery", icon: Images },
-  { name: "รูปภาพต้นฉบับ R2",    href: "/gallery",     icon: Images },
-  { name: "ส่วนลด & โปรโมชัน", href: "/discounts",    icon: Tag },
-  { name: "จัดการสาขา",      href: "/branches",     icon: MapPin },
-  { name: "พนักงาน",         href: "/employees",    icon: Users },
-  // { name: "ใบเสร็จ",         href: "/receipts",     icon: Receipt },
-  // { name: "รายงานยอดขาย",    href: "/sales-report", icon: BarChart3 },
-  { name: "ตรวจสอบยอดรวมระบบ", href: "/balance-check", icon: Scale },
-  { name: "ตรวจสอบ RFID ยอดเกิน", href: "/rfid-mismatch", icon: AlertTriangle },
-  { name: "อนุมัติตรวจนับสต็อก", href: "/stock-audit", icon: ShieldCheck },
-  { name: "ประวัติสินค้าเสียหาย", href: "/manager/damage-history", icon: Trash2 },
-  { name: "จัดการ Filters",  href: "/filters",      icon: SlidersHorizontal },
-  { name: "จัดการแอป & เว็บ",  href: "/app-management", icon: Settings },
-  { name: "Backup & Restore", href: "/backup",       icon: ShieldCheck },
+const secondaryItems: SidebarItem[] = [
+  {
+    name: "รูปภาพ & แกลเลอรี",
+    href: "/web-gallery",
+    icon: Images,
+    children: [
+      { name: "จัดการ แกลเลอลี่หน้าเว็ป", href: "/web-gallery" },
+      { name: "รูปภาพต้นฉบับ R2", href: "/gallery" },
+    ],
+  },
+  { name: "ส่วนลด & โปรโมชัน", href: "/discounts", icon: Tag },
+  {
+    name: "ตรวจสอบ & สต็อก",
+    href: "/balance-check",
+    icon: Scale,
+    children: [
+      { name: "ตรวจสอบยอดรวมระบบ", href: "/balance-check" },
+      { name: "ตรวจสอบ RFID ยอดเกิน", href: "/rfid-mismatch" },
+      { name: "อนุมัติตรวจนับสต็อก", href: "/stock-audit" },
+      { name: "ประวัติสินค้าเสียหาย", href: "/manager/damage-history" },
+    ],
+  },
+  {
+    name: "ตั้งค่าระบบ & องค์กร",
+    href: "/branches",
+    icon: Settings,
+    children: [
+      { name: "จัดการสาขา", href: "/branches" },
+      { name: "พนักงาน", href: "/employees" },
+      { name: "จัดการ Filters", href: "/filters" },
+      { name: "จัดการแอป & เว็บ", href: "/app-management" },
+      { name: "Backup & Restore", href: "/backup" },
+    ],
+  },
 ];
 
 interface UserData {
@@ -60,6 +93,7 @@ interface UserData {
 export default function AdminSidebar({ user }: { user?: UserData }) {
   const pathname = usePathname();
   const collapsedWidth = "w-[80px]";
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const safeUser = user || {
     name: "System User",
@@ -80,25 +114,82 @@ export default function AdminSidebar({ user }: { user?: UserData }) {
   };
 
   // กรองเมนูตามสิทธิ์หน้าที่กำหนดรายบุคคล (allowedPages) หรือตามบทบาท (Role-based fallback)
-  let visiblePrimary = primaryItems;
-  let visibleSecondary = secondaryItems;
+  let visiblePrimary: SidebarItem[] = primaryItems;
+  let visibleSecondary: SidebarItem[] = secondaryItems;
+
+  const filterWithAllowed = (items: SidebarItem[], checker: (href: string) => boolean): SidebarItem[] =>
+    items
+      .map((item) => {
+        if (item.children && item.children.length > 0) {
+          const allowedChildren = item.children.filter((c) => checker(c.href));
+          if (allowedChildren.length === 0) return null;
+          return { ...item, children: allowedChildren };
+        }
+        return checker(item.href) ? item : null;
+      })
+      .filter((x): x is SidebarItem => x !== null);
 
   if (safeUser.role === 'admin') {
     visiblePrimary = primaryItems;
     visibleSecondary = secondaryItems;
   } else if (safeUser.allowedPages && safeUser.allowedPages.length > 0) {
-    visiblePrimary = primaryItems.filter(item => isPageAllowed(item.href));
-    visibleSecondary = secondaryItems.filter(item => isPageAllowed(item.href));
+    visiblePrimary = filterWithAllowed(primaryItems, isPageAllowed);
+    visibleSecondary = filterWithAllowed(secondaryItems, isPageAllowed);
   } else if (safeUser.role === 'data_entry' || safeUser.role === 'warehouse') {
-    visiblePrimary = primaryItems.filter(item => ['/inventory', '/propsfina', '/propsfinatest', '/propsfinatest2', '/props2', '/stock-in'].includes(item.href));
+    visiblePrimary = filterWithAllowed(primaryItems, (href) => ['/inventory', '/propsfina', '/propsfinatest', '/propsfinatest2', '/props2', '/stock-in'].includes(href));
     visibleSecondary = [];
   } else if (safeUser.role === 'data_analyst') {
-    visiblePrimary = primaryItems.filter(item => ['/dashboard', '/sales-history', '/vanguard-dispatch', '/inventory', '/algorithm', '/stock-in'].includes(item.href));
-    visibleSecondary = secondaryItems.filter(item => ['/balance-check', '/rfid-mismatch', '/stock-audit', '/manager/damage-history', '/filters'].includes(item.href));
+    visiblePrimary = filterWithAllowed(primaryItems, (href) => ['/dashboard', '/sales-history', '/vanguard-dispatch', '/inventory', '/algorithm', '/stock-in'].includes(href));
+    visibleSecondary = filterWithAllowed(secondaryItems, (href) => ['/balance-check', '/rfid-mismatch', '/stock-audit', '/manager/damage-history', '/filters'].includes(href));
   }
 
-  const renderItems = (items: typeof primaryItems) => (
+  const renderItems = (items: SidebarItem[]) => (
     items.map((item) => {
+      if (item.children && item.children.length > 0) {
+        const hasActiveChild = item.children.some((c) => {
+          const cBase = c.href.split("?")[0];
+          return pathname === cBase || (cBase !== "/" && pathname.startsWith(`${cBase}/`));
+        });
+        const isOpen = openGroups[item.name] ?? hasActiveChild;
+        return (
+          <div key={item.name} className="flex flex-col">
+            <button
+              type="button"
+              onClick={() => setOpenGroups((prev) => ({ ...prev, [item.name]: !isOpen }))}
+              className={`relative flex items-center h-12 mx-3 rounded-xl transition-all duration-200 cursor-pointer overflow-hidden ${hasActiveChild ? "bg-[#B8956A]/10 text-[#B8956A] shadow-sm" : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"}`}
+            >
+              {hasActiveChild && <div className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-1 bg-[#B8956A] rounded-full" />}
+              <div className="min-w-[48px] h-full flex items-center justify-center shrink-0">
+                <item.icon className={`h-5 w-5 ${hasActiveChild ? "stroke-[#B8956A] stroke-[2.5px]" : "stroke-current stroke-2"}`} />
+              </div>
+              <span className={`ml-1 font-medium text-sm whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-300 delay-75 flex-1 text-left ${hasActiveChild ? "text-[#B8956A] font-bold" : ""}`}>
+                {item.name}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 mr-3 shrink-0 opacity-0 group-hover:opacity-100 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {isOpen && (
+              <div className="hidden group-hover:flex flex-col gap-0.5 ml-10 mr-3 mt-1 mb-1 pl-3 border-l border-slate-200">
+                {item.children.map((child) => {
+                  const childBase = child.href.split("?")[0];
+                  const isChildActive = pathname === childBase || (childBase !== "/" && pathname.startsWith(`${childBase}/`));
+                  return (
+                    <Link
+                      key={child.href}
+                      href={child.href}
+                      className={`py-2 px-2.5 rounded-lg text-xs whitespace-nowrap transition-colors ${isChildActive ? "bg-[#B8956A]/10 text-[#B8956A] font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800 font-medium"}`}
+                    >
+                      {child.name}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      }
+
       const itemBase = item.href.split("?")[0];
       const isActive = pathname === itemBase || (itemBase !== "/" && pathname.startsWith(`${itemBase}/`));
       return (
